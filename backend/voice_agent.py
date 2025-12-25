@@ -1,0 +1,52 @@
+from elevenlabs.client import ElevenLabs
+from .config import config
+import speech_recognition as sr
+import io
+import os
+
+# Initialize ElevenLabs
+client = None
+if config.ELEVENLABS_API_KEY != "your_elevenlabs_key_here":
+    client = ElevenLabs(api_key=config.ELEVENLABS_API_KEY)
+
+def speak(text: str) -> bytes:
+    """
+    Converts text to speech using ElevenLabs and returns MP3 bytes.
+    """
+    if not client:
+        print("ElevenLabs API key not configured.")
+        # Return empty bytes or generate a placeholder locally if possible, 
+        # but for now we just return mock data or failsafe
+        return b""
+
+    try:
+        audio_generator = client.generate(
+            text=text,
+            voice="Rachel", # Default voice
+            model="eleven_multilingual_v2"
+        )
+        # Combine the generator into bytes
+        audio_bytes = b"".join(audio_generator)
+        return audio_bytes
+    except Exception as e:
+        print(f"Error in speak: {e}")
+        return b""
+
+def process_audio(audio_file_path: str) -> str:
+    """
+    Transcribes audio file to text using SpeechRecognition.
+    """
+    recognizer = sr.Recognizer()
+    try:
+        with sr.AudioFile(audio_file_path) as source:
+            audio_data = recognizer.record(source)
+            text = recognizer.recognize_google(audio_data)
+            return text
+    except sr.UnknownValueError:
+        return ""
+    except sr.RequestError as e:
+        print(f"Could not request results; {e}")
+        return ""
+    except Exception as e:
+        print(f"Error processing audio: {e}")
+        return ""
