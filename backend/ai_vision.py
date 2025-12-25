@@ -36,7 +36,7 @@ def analyze_image() -> dict:
         - name: specific name of the product
         - brand: brand name
         - quantity: estimated quantity (e.g., "1 packet", "500g")
-        - expiry: estimated expiry date if visible, else "N/A"
+        - expiry: estimated expiry date if visible, else read the best before time and calculate the expiry date from that and manufacturing date(mfd)
         - status: set to "In Stock" by default
         
         Output ONLY the JSON string, no markdown code blocks.

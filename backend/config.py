@@ -6,7 +6,7 @@ load_dotenv()
 
 class Config:
     # API Keys
-    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyAoaB6Fxipp__yRRQ1aTm5E9NJPxeGM2_o")
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyBcejJancFJVvv143pW3R4IsB227LwHwBU")
     ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "your_elevenlabs_key_here")
     
     # Amazon Credentials
