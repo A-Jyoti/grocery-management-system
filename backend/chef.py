@@ -1,16 +1,11 @@
 import google.generativeai as genai
-import os
-from dotenv import load_dotenv
+from .config import config
 
-# Load env variables directly
-load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+# Configure Gemini (re-using config if globally set, but setting ensuring specific model use here)
+if config.GEMINI_API_KEY != "your_gemini_key_here":
+    genai.configure(api_key=config.GEMINI_API_KEY)
 
-# Configure Gemini
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
-
-model = genai.GenerativeModel('gemini-1.5-flash')
+model = genai.GenerativeModel('gemini-2.5-flash')
 
 def suggest_recipe(inventory_list: list) -> str:
     """
@@ -26,9 +21,15 @@ def suggest_recipe(inventory_list: list) -> str:
         I have the following ingredients in my grocery inventory:
         {inventory_text}
         
-        Suggest a creative and delicious recipe I can make using these ingredients. 
-        You can assume I have basic pantry staples (oil, salt, pepper, spices).
-        Provide the output in a clear step-by-step format.
+        Suggest some creative and delicious recipes I can make using SOME of these ingredients (you don't have to use all of them, just what fits best).
+        You can assume I have basic pantry staples (oil, salt, pepper, spices and etc.).
+        
+        Keep the response BRIEF and CONCISE. 
+        Format:
+        - Recipe Name
+        - Prep Time / Cook Time
+        - Ingredients Used (from my list)
+        - Brief Instructions (numbered list)
         """
 
         response = model.generate_content(prompt)
@@ -36,3 +37,23 @@ def suggest_recipe(inventory_list: list) -> str:
     except Exception as e:
         print(f"Error in suggest_recipe: {e}")
         return "Sorry, I couldn't generate a recipe at this time."
+
+if __name__ == "__main__":
+    example_inventory = [
+        {"name": "Pasta", "brand": "Barilla", "quantity": "500g", "expiry": "2025-12-01", "status": "In Stock"},
+        {"name": "Tomato Sauce", "brand": "Heinz", "quantity": "1 jar", "expiry": "2024-08-15", "status": "In Stock"},
+        {"name": "Mozzarella Cheese", "brand": "Galbani", "quantity": "200g", "expiry": "2024-02-20", "status": "In Stock"},
+        {"name": "Basil", "brand": "Fresh", "quantity": "1 bunch", "expiry": "2024-02-10", "status": "In Stock"},
+        {"name": "Olive Oil", "brand": "Bertolli", "quantity": "500ml", "expiry": "2025-06-15", "status": "In Stock"},
+        {"name": "Garlic", "brand": "Fresh", "quantity": "3 bulbs", "expiry": "2024-03-01", "status": "In Stock"},
+        {"name": "Chicken Breast", "brand": "Tyson", "quantity": "1kg", "expiry": "2024-02-05", "status": "In Stock"},
+        {"name": "Rice", "brand": "Tilda", "quantity": "1kg", "expiry": "2025-11-20", "status": "In Stock"},
+        {"name": "Black Beans", "brand": "Goya", "quantity": "2 cans", "expiry": "2026-01-10", "status": "In Stock"},
+        {"name": "Eggs", "brand": "Happy Egg", "quantity": "12 pack", "expiry": "2024-02-15", "status": "In Stock"},
+        {"name": "Milk", "brand": "Dairy Pure", "quantity": "1 gallon", "expiry": "2024-02-08", "status": "In Stock"},
+        {"name": "Onions", "brand": "Fresh", "quantity": "1 bag", "expiry": "2024-02-25", "status": "In Stock"},
+        {"name": "Bell Peppers", "brand": "Fresh", "quantity": "3 units", "expiry": "2024-02-12", "status": "In Stock"},
+        {"name": "Ground Beef", "brand": "Lean", "quantity": "500g", "expiry": "2024-02-06", "status": "In Stock"}
+    ]
+    # Uncomment to test
+    print(suggest_recipe(example_inventory))
