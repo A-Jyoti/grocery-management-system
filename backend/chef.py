@@ -1,9 +1,14 @@
 import google.generativeai as genai
-from .config import config
+import os
+from dotenv import load_dotenv
 
-# Configure Gemini (re-using config if globally set, but setting ensuring specific model use here)
-if config.GEMINI_API_KEY != "your_gemini_key_here":
-    genai.configure(api_key=config.GEMINI_API_KEY)
+# Load env variables directly
+load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+
+# Configure Gemini
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
 
 model = genai.GenerativeModel('gemini-1.5-flash')
 
@@ -11,7 +16,7 @@ def suggest_recipe(inventory_list: list) -> str:
     """
     Sends list to Gemini and returns recipe text with steps.
     """
-    if config.GEMINI_API_KEY == "your_gemini_key_here":
+    if not GEMINI_API_KEY:
         return "Please configure your Gemini API key to get real recipe suggestions. Here is a mock recipe: \n1. Boil water.\n2. Add items.\n3. Eat."
 
     try:

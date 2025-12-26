@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.env
+
+# Node/Frontend
+node_modules/
+dist/
+.DS_Store
+
+# Backend Specific
+backend/.env
+backend/serviceAccountKey.json
+backend/temp_uploads/
+backend/verify_final.py
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log

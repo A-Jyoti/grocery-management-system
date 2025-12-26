@@ -1,13 +1,16 @@
 from elevenlabs.client import ElevenLabs
-from .config import config
 import speech_recognition as sr
 import io
 import os
+from dotenv import load_dotenv
+
+load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY")
 
 # Initialize ElevenLabs
 client = None
-if config.ELEVENLABS_API_KEY != "your_elevenlabs_key_here":
-    client = ElevenLabs(api_key=config.ELEVENLABS_API_KEY)
+if ELEVENLABS_API_KEY:
+    client = ElevenLabs(api_key=ELEVENLABS_API_KEY)
 
 def speak(text: str) -> bytes:
     """

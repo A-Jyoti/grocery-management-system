@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import ImageUpload from './components/ImageUpload';
 import InventoryList from './components/InventoryList';
 import VoiceControl from './components/VoiceControl';
+import Alerts from './components/Alerts';
 import api from './api';
 
 function App() {
@@ -31,6 +32,11 @@ function App() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Dashboard Alerts */}
+          <div className="lg:col-span-3">
+            <Alerts />
+          </div>
+
           {/* Left Column: Actions */}
           <div className="lg:col-span-1 space-y-6">
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">

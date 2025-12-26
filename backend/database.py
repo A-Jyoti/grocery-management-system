@@ -1,28 +1,40 @@
 import firebase_admin
 from firebase_admin import credentials, firestore
-from .config import config
 import os
+from datetime import datetime, timedelta
 
 class FirestoreDB:
     def __init__(self):
         # Initialize Firebase Admin SDK
+        cred_path = os.path.join(os.path.dirname(__file__), "serviceAccountKey.json")
+        
         if not firebase_admin._apps:
-            if os.path.exists(config.FIREBASE_CRED_PATH):
-                cred = credentials.Certificate(config.FIREBASE_CRED_PATH)
+            if os.path.exists(cred_path):
+                cred = credentials.Certificate(cred_path)
                 firebase_admin.initialize_app(cred)
-                print(f"Firebase initialized with credentials from {config.FIREBASE_CRED_PATH}")
+                print(f"Firebase initialized with credentials from {cred_path}")
             else:
-                print(f"Warning: serviceAccountKey.json not found at {config.FIREBASE_CRED_PATH}. Database operations will fail.")
+                print(f"Warning: serviceAccountKey.json not found at {cred_path}. Database operations will fail.")
         
         self.db = firestore.client() if firebase_admin._apps else None
 
     def add_item(self, data: dict):
         """Add scanned item to 'inventory' collection."""
         if not self.db: return None
-        # Use name as document ID or auto-generate
-        # Here we let Firestore auto-generate ID
-        doc_ref = self.db.collection('inventory').add(data)
+        # Add basic timestamp
+        doc_data = data.copy()
+        doc_data['created_at'] = firestore.SERVER_TIMESTAMP
+        doc_ref = self.db.collection('inventory').add(doc_data)
         return doc_ref[1].id
+
+    def _convert_timestamps(self, data: dict):
+        """Recursively convert datetime/Timestamp objects to strings."""
+        for key, value in data.items():
+            if hasattr(value, 'isoformat'):  # datetime or Timestamp
+                 data[key] = value.isoformat()
+            elif isinstance(value, dict):
+                 self._convert_timestamps(value)
+        return data
 
     def get_all_items(self):
         """Retrieve all documents."""
@@ -32,7 +44,7 @@ class FirestoreDB:
         for doc in docs:
             item = doc.to_dict()
             item['id'] = doc.id
-            items.append(item)
+            items.append(self._convert_timestamps(item))
         return items
 
     def update_item_status(self, item_id: str, status: str):
@@ -50,7 +62,54 @@ class FirestoreDB:
         for doc in docs:
             item = doc.to_dict()
             item['id'] = doc.id
-            items.append(item)
+            items.append(self._convert_timestamps(item))
         return items
+    
+    def get_empty_items(self):
+        """Filter items where status is 'Empty'."""
+        if not self.db: return []
+        docs = self.db.collection('inventory').where('status', '==', 'Empty').stream()
+        items = []
+        for doc in docs:
+            item = doc.to_dict()
+            item['id'] = doc.id
+            items.append(self._convert_timestamps(item))
+        return items
+
+    def get_expiring_soon_items(self, days_threshold=10):
+        """Get items expiring within X days."""
+        if not self.db: return []
+        
+        # This is a client-side filter for simplicity regarding date formats
+        # Ideally, store dates as Timestamp objects in Firestore for efficient server-side querying
+        docs = self.db.collection('inventory').stream()
+        expiring = []
+        
+        today = datetime.now()
+        threshold = today + timedelta(days=days_threshold)
+        
+        for doc in docs:
+            item = doc.to_dict()
+            item['id'] = doc.id
+            item = self._convert_timestamps(item)
+            
+            expiry_str = item.get('expiry_date')
+            if not expiry_str or expiry_str == 'N/A' or expiry_str == 'Example':
+                continue
+                
+            try:
+                # Try parsing ISO format YYYY-MM-DD
+                exp_date = datetime.strptime(expiry_str, "%Y-%m-%d")
+                
+                # Check if expiring in the window (and not already expired ideally, or include expired)
+                if today <= exp_date <= threshold:
+                    expiring.append(item)
+                elif exp_date < today:
+                    item['is_expired'] = True
+                    expiring.append(item) # Add expired items too?
+            except ValueError:
+                pass # access invalid date format
+                
+        return expiring
 
 db = FirestoreDB()

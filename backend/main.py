@@ -36,7 +36,9 @@ def read_root():
 @app.post("/upload")
 async def upload_image(file: UploadFile = File(...)):
     """
-    Accepts image -> Calls Vision -> Saves to Firestore -> Returns Item Data.
+    Accepts image -> Calls Vision -> Returns Item Data.
+    Does NOT save to DB immediately if there are missing fields - Front end should confirm.
+    But for this flow, we'll save and return the status.
     """
     try:
         content = await file.read()
@@ -44,19 +46,61 @@ async def upload_image(file: UploadFile = File(...)):
         # Analyze with Gemini
         item_data = analyze_image(content)
         
-        # Add to Database
-        doc_id = db.add_item(item_data)
-        item_data['id'] = doc_id
+        print(f"\n[DEBUG] Analyzed Image Data: {item_data}") # Log AI Response
+
+        if "error" in item_data:
+            print(f"[ERROR] Vision Analysis Failed: {item_data.get('error')}")
+            return JSONResponse(status_code=500, content=item_data)
+        
+        # If no missing fields, or even if there are, we can choose to save 'draft' or just return
+        # The user requirement says: "if any thing is missing ... ask user to again show that particular data"
+        # So we return the data to frontend, frontend checks 'missing_fields'. 
+        
+        if not item_data.get('missing_fields'):
+             doc_id = db.add_item(item_data)
+             print(f"[SUCCESS] Stored in Firestore with ID: {doc_id}")
+             item_data['id'] = doc_id
+             item_data['message'] = "Item added successfully."
+        else:
+             print(f"[INFO] Missing fields detected: {item_data.get('missing_fields')}. Not saving automatically.")
+             # We don't save yet? Or we save with flag?
+             # Let's simple return it so user can "Rescan" or "Manual Input"
+             item_data['message'] = f"Missing info: {', '.join(item_data['missing_fields'])}. Please rescan or edit."
         
         return item_data
+
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})
+
+@app.post("/confirm-item")
+async def confirm_item(item: dict):
+    """
+    Endpoint to manually save item after user fix (optional).
+    """
+    doc_id = db.add_item(item)
+    return {"id": doc_id, "status": "saved"}
 
 @app.get("/inventory")
 def get_inventory():
     """Returns current list from Firestore."""
     items = db.get_all_items()
     return items
+
+@app.get("/alerts")
+def get_alerts():
+    """
+    Returns items expiring soon (10 days) and empty items.
+    """
+    expiring = db.get_expiring_soon_items(days_threshold=10)
+    empty = db.get_empty_items()
+    low_stock = db.get_low_stock_items()
+    
+    return {
+        "expiring_soon": expiring,
+        "empty_items": empty,
+        "low_stock": low_stock,
+        "total_alerts": len(expiring) + len(empty) + len(low_stock)
+    }
 
 @app.post("/voice-command")
 async def voice_command(file: UploadFile = File(...)):
@@ -89,18 +133,18 @@ async def voice_command(file: UploadFile = File(...)):
             intent = "order"
             low_stock = db.get_low_stock_items()
             if low_stock:
-                # Trigger selenium in background
-                # Note: In production, use Celery or similar
-                # For demo, we might convert this to an async task or just acknowledge
                 response_text = f"I'm adding {len(low_stock)} low stock items to your cart."
-                # We can't easily spawn a headless browser in this request without blocking, 
-                # so we'll just simulate the acknowledgment.
-                # background_tasks.add_task(add_low_stock_to_cart, low_stock) 
-                # Uncomment the above if BackgroundTasks is added to func sig
             else:
                 response_text = "You don't have any items marked as low stock."
+        elif "expiry" in lower_text or "expire" in lower_text:
+             expiring = db.get_expiring_soon_items()
+             if expiring:
+                 names = ", ".join([i.get('name', 'Item') for i in expiring])
+                 response_text = f"Attention. These items are expiring soon: {names}"
+             else:
+                 response_text = "Great news. No items are expiring soon."
         else:
-            response_text = f"I heard you say: {transcribed_text}. I can help you cook or restock."
+            response_text = f"I heard you say: {transcribed_text}. I can help you cook, restock, or check expiry."
 
         # Generate Audio Response
         audio_bytes = speak(response_text)
@@ -108,9 +152,6 @@ async def voice_command(file: UploadFile = File(...)):
         # cleanup
         os.remove(filepath)
         
-        # Return both text and audio (we return audio binary, front end plays it, text via headers or separate call? 
-        # User asked for 'Returns audio response (MP3 bytes) + text'.
-        # We can return the audio file and put the text in a header.
         return Response(content=audio_bytes, media_type="audio/mpeg", headers={"X-Response-Text": response_text})
 
     except Exception as e:
