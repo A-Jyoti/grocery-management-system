@@ -107,54 +107,75 @@ async def voice_command(file: UploadFile = File(...)):
     """
     Accepts audio blob -> Transcribes -> Checks intent -> Returns audio response + text.
     """
+    import uuid
+    print(f"[DEBUG] Voice Command Endpoint Hit. File: {file.filename}")
+    
+    unique_filename = f"temp_{uuid.uuid4()}.wav"
+    filepath = os.path.join(TEMP_DIR, unique_filename)
+    
     try:
         # Save temp audio file
-        filename = f"{uuid.uuid4()}.wav"
-        filepath = os.path.join(TEMP_DIR, filename)
-        
         with open(filepath, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
+        print(f"[DEBUG] Audio file saved at {filepath}, Size: {os.path.getsize(filepath)} bytes")
             
         # Transcribe
-        transcribed_text = process_audio(filepath)
-        print(f"User said: {transcribed_text}")
+        try:
+            transcribed_text = process_audio(filepath)
+            print(f"[DEBUG] Transcribed Text: '{transcribed_text}'")
+        except Exception as e:
+            print(f"[ERROR] Transcription failed: {e}")
+            transcribed_text = None
+
+        if not transcribed_text:
+             print("[ERROR] No transcription text received.")
+             return JSONResponse(status_code=400, content={"error": "Could not understand audio"})
+
+        # Get Inventory Context
+        inventory = db.get_all_items()
         
-        # Intent Detection (Basic)
-        response_text = ""
-        intent = "unknown"
+        # Get Chatbot Response
+        from bot_module.chatbot import get_chat_response, get_history
+        # wait, the import might fail if I'm not careful about module path. 
+        # Using relative import as before:
+        from chatbot import get_chat_response, get_history
         
-        lower_text = transcribed_text.lower()
-        
-        if "cook" in lower_text or "recipe" in lower_text:
-            intent = "cook"
-            inventory = db.get_all_items()
-            response_text = suggest_recipe(inventory)
-        elif "order" in lower_text or "restock" in lower_text:
-            intent = "order"
-            low_stock = db.get_low_stock_items()
-            if low_stock:
-                response_text = f"I'm adding {len(low_stock)} low stock items to your cart."
-            else:
-                response_text = "You don't have any items marked as low stock."
-        elif "expiry" in lower_text or "expire" in lower_text:
-             expiring = db.get_expiring_soon_items()
-             if expiring:
-                 names = ", ".join([i.get('name', 'Item') for i in expiring])
-                 response_text = f"Attention. These items are expiring soon: {names}"
-             else:
-                 response_text = "Great news. No items are expiring soon."
-        else:
-            response_text = f"I heard you say: {transcribed_text}. I can help you cook, restock, or check expiry."
+        response_text = get_chat_response(transcribed_text, inventory)
+        print(f"[DEBUG] Chatbot Response: '{response_text}'")
 
         # Generate Audio Response
-        audio_bytes = speak(response_text)
-        
+        try:
+            audio_bytes = speak(response_text)
+            print(f"[DEBUG] Audio Generated. Size: {len(audio_bytes) if audio_bytes else 0} bytes")
+        except Exception as e:
+            print(f"[ERROR] TTS failed: {e}")
+            audio_bytes = None
+
         # cleanup
-        os.remove(filepath)
+        if os.path.exists(filepath):
+            os.remove(filepath)
+            
+        if not audio_bytes:
+             return JSONResponse(status_code=500, content={"error": "TTS generation failed"})
         
-        return Response(content=audio_bytes, media_type="audio/mpeg", headers={"X-Response-Text": response_text})
+        # Return audio + history headers
+        import json
+        history_str = json.dumps(get_history())
+        
+        # Ensure headers represent safe info
+        response_text_safe = response_text.replace('\n', ' ').strip()
+        
+        return Response(
+            content=audio_bytes, 
+            media_type="audio/mpeg", 
+            headers={
+                "X-Response-Text": response_text_safe[:300],
+                "X-Chat-History": history_str
+            }
+        )
 
     except Exception as e:
+        print(f"[CRITICAL ERROR] in voice_command: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 @app.post("/restock")

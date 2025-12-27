@@ -38,7 +38,6 @@ def analyze_image(image_bytes: bytes) -> dict:
         img = Image.open(io.BytesIO(image_bytes))
 
         prompt = """
-<<<<<<< HEAD
         You are an expert Grocery Product AI Analyzer with advanced OCR capabilities. 
         Analyze the image provided and extract the following details with high precision.
 
@@ -71,15 +70,6 @@ def analyze_image(image_bytes: bytes) -> dict:
         - If 'name' is missing/generic, add "Name".
         - If 'brand' is missing, add "Brand".
         - If 'expiry_date' is null, add "Expiry Date".
-=======
-        Analyze this grocery item image. 
-        Return a JSON object with the following fields:
-        - name: specific name of the product
-        - brand: brand name
-        - quantity: estimated quantity (e.g., "1 packet", "500g")
-        - expiry: estimated expiry date if visible, else read the best before time and calculate the expiry date from that and manufacturing date(mfd)
-        - status: set to "In Stock" by default
->>>>>>> 5d144008b4f920f134dc3c95595dff070a4de390
         
         Output ONLY the valid JSON string.
         """
