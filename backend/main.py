@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from .database import db
 from .ai_vision import analyze_image
-from .chef import suggest_recipe
+from .chef import suggest_recipe, ask_about_inventory
 from .voice_agent import speak, process_audio
 from .restocker import add_low_stock_to_cart
 import shutil
@@ -144,7 +144,9 @@ async def voice_command(file: UploadFile = File(...)):
              else:
                  response_text = "Great news. No items are expiring soon."
         else:
-            response_text = f"I heard you say: {transcribed_text}. I can help you cook, restock, or check expiry."
+            # General Question - Ask Chef
+            inventory = db.get_all_items()
+            response_text = ask_about_inventory(inventory, transcribed_text)
 
         # Generate Audio Response
         audio_bytes = speak(response_text)
