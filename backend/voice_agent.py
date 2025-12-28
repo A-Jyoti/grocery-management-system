@@ -1,4 +1,6 @@
 from elevenlabs.client import ElevenLabs
+from elevenlabs.play import play
+from elevenlabs import save
 import speech_recognition as sr
 import io
 import os
@@ -23,14 +25,17 @@ def speak(text: str) -> bytes:
         return b""
 
     try:
-        audio_generator = client.generate(
+        audio_generator = client.text_to_speech.convert(
             text=text,
-            voice="Rachel", # Default voice
-            model="eleven_multilingual_v2"
+            # voice="Rachel", # Default voice
+            voice_id="JBFqnCBsd6RMkjVDRZzb",
+            model="eleven_multilingual_v2",
+            # output_format="mp3_44100_128",
         )
         # Combine the generator into bytes
         audio_bytes = b"".join(audio_generator)
         return audio_bytes
+        # return audio_generator
     except Exception as e:
         print(f"Error in speak: {e}")
         return b""
@@ -53,3 +58,8 @@ def process_audio(audio_file_path: str) -> str:
     except Exception as e:
         print(f"Error processing audio: {e}")
         return ""
+
+# if __name__ == "__main__":
+#     audio_stream = speak("Hello, how are you?")
+#     filename = "response"
+#     save(audio_stream, filename)

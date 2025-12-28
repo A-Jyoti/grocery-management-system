@@ -112,4 +112,34 @@ class FirestoreDB:
                 
         return expiring
 
+    
+    def delete_item_by_name(self, name_query: str):
+        """Delete items matching the name query (case-insensitive partial match)."""
+        if not self.db: return False
+        
+        # Firestore doesn't support native case-insensitive search easily without external tools.
+        # We will fetch all and filter in python for this prototype.
+        docs = self.db.collection('inventory').stream()
+        deleted_count = 0
+        
+        for doc in docs:
+            item = doc.to_dict()
+            if name_query.lower() in item.get('name', '').lower():
+                self.db.collection('inventory').document(doc.id).delete()
+                deleted_count += 1
+                
+        return deleted_count
+
+    def search_items(self, query: str):
+        """Search items by name."""
+        if not self.db: return []
+        docs = self.db.collection('inventory').stream()
+        results = []
+        for doc in docs:
+            item = doc.to_dict()
+            if query.lower() in item.get('name', '').lower():
+                item['id'] = doc.id
+                results.append(self._convert_timestamps(item))
+        return results
+
 db = FirestoreDB()
