@@ -7,7 +7,8 @@ import os
 from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
-ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY")
+# ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY")
+ELEVENLABS_API_KEY = "sk_bed2b32aa532a4a93a20af7188d2b941997c5872a934be43"
 
 # Initialize ElevenLabs
 client = None
@@ -29,13 +30,13 @@ def speak(text: str) -> bytes:
             text=text,
             # voice="Rachel", # Default voice
             voice_id="JBFqnCBsd6RMkjVDRZzb",
-            model="eleven_multilingual_v2",
-            # output_format="mp3_44100_128",
+            model_id="eleven_multilingual_v2",
+            output_format="mp3_44100_128",
         )
         # Combine the generator into bytes
         audio_bytes = b"".join(audio_generator)
-        return audio_bytes
-        # return audio_generator
+        # return audio_bytes
+        return audio_generator
     except Exception as e:
         print(f"Error in speak: {e}")
         return b""
@@ -59,7 +60,7 @@ def process_audio(audio_file_path: str) -> str:
         print(f"Error processing audio: {e}")
         return ""
 
-# if __name__ == "__main__":
-#     audio_stream = speak("Hello, how are you?")
-#     filename = "response"
-#     save(audio_stream, filename)
+if __name__ == "__main__":
+    audio_stream = speak("Hello, how are you?")
+    filename = "response.mp3"
+    save(audio_stream, filename)

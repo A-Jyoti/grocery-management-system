@@ -43,7 +43,6 @@ def suggest_recipe(inventory_list: list) -> str:
         print(f"Error in suggest_recipe: {e}")
         return "Sorry, I couldn't generate a recipe at this time."
 
-<<<<<<< HEAD
 def ask_about_inventory(inventory_list: list, user_query: str) -> str:
     """
     Answers general questions about the inventory using Gemini.
@@ -101,24 +100,3 @@ if __name__ == "__main__":
     ]
     # Uncomment to test
     print(suggest_recipe(example_inventory))
-=======
-# if __name__ == "__main__":
-#     example_inventory = [
-#         {"name": "Pasta", "brand": "Barilla", "quantity": "500g", "expiry": "2025-12-01", "status": "In Stock"},
-#         {"name": "Tomato Sauce", "brand": "Heinz", "quantity": "1 jar", "expiry": "2024-08-15", "status": "In Stock"},
-#         {"name": "Mozzarella Cheese", "brand": "Galbani", "quantity": "200g", "expiry": "2024-02-20", "status": "In Stock"},
-#         {"name": "Basil", "brand": "Fresh", "quantity": "1 bunch", "expiry": "2024-02-10", "status": "In Stock"},
-#         {"name": "Olive Oil", "brand": "Bertolli", "quantity": "500ml", "expiry": "2025-06-15", "status": "In Stock"},
-#         {"name": "Garlic", "brand": "Fresh", "quantity": "3 bulbs", "expiry": "2024-03-01", "status": "In Stock"},
-#         {"name": "Chicken Breast", "brand": "Tyson", "quantity": "1kg", "expiry": "2024-02-05", "status": "In Stock"},
-#         {"name": "Rice", "brand": "Tilda", "quantity": "1kg", "expiry": "2025-11-20", "status": "In Stock"},
-#         {"name": "Black Beans", "brand": "Goya", "quantity": "2 cans", "expiry": "2026-01-10", "status": "In Stock"},
-#         {"name": "Eggs", "brand": "Happy Egg", "quantity": "12 pack", "expiry": "2024-02-15", "status": "In Stock"},
-#         {"name": "Milk", "brand": "Dairy Pure", "quantity": "1 gallon", "expiry": "2024-02-08", "status": "In Stock"},
-#         {"name": "Onions", "brand": "Fresh", "quantity": "1 bag", "expiry": "2024-02-25", "status": "In Stock"},
-#         {"name": "Bell Peppers", "brand": "Fresh", "quantity": "3 units", "expiry": "2024-02-12", "status": "In Stock"},
-#         {"name": "Ground Beef", "brand": "Lean", "quantity": "500g", "expiry": "2024-02-06", "status": "In Stock"}
-#     ]
-#     # Uncomment to test
-#     print(suggest_recipe(example_inventory))
->>>>>>> 75355a438f55d071d89004e89d6ae6a7afe9af54

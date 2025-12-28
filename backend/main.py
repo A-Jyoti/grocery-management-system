@@ -1,11 +1,11 @@
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from .database import db
-from .ai_vision import analyze_image
-from .chef import suggest_recipe, ask_about_inventory
-from .voice_agent import speak, process_audio
-from .restocker import add_low_stock_to_cart
+from database import db
+from ai_vision import analyze_image
+from chef import suggest_recipe, ask_about_inventory
+from voice_agent import speak, process_audio
+from restocker import add_low_stock_to_cart
 import shutil
 import os
 import uuid
