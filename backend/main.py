@@ -15,6 +15,7 @@ app = FastAPI(title="Smart Grocery Manager API")
 # CORS Setup
 origins = [
     "http://localhost:5173", # Vite default
+    "http://localhost:5174", # Vite alternate port
     "http://localhost:3000",
 ]
 
