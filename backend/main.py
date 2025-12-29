@@ -69,6 +69,7 @@ async def upload_image(file: UploadFile = File(...)):
              item_data['message'] = f"Missing info: {', '.join(item_data['missing_fields'])}. Please rescan or edit."
         
         return item_data
+        
 
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})
