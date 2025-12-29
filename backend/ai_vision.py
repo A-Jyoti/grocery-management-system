@@ -14,7 +14,7 @@ if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
 # Use Flash model which has higher rate limits than Pro
-model = genai.GenerativeModel('gemini-2.0-flash-exp')
+model = genai.GenerativeModel('gemini-2.5-flash-lite')
 
 def analyze_image(image_bytes: bytes) -> dict:
     """

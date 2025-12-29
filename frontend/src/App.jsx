@@ -51,7 +51,7 @@ function AppContent() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
         <Routes>
-          <Route path="/" element={<MyKitchen inventory={inventory} />} />
+          <Route path="/" element={<MyKitchen inventory={inventory} refreshInventory={fetchInventory} />} />
           <Route path="/manager" element={<MyManager chatHistory={chatHistory} />} />
           <Route path="/feed" element={<MyFeed />} />
           <Route path="/favorites" element={<Favorites />} />

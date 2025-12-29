@@ -68,21 +68,49 @@ def get_chat_response(user_text: str) -> str:
         # response_text = _generate_ai_response(prompt)
         response_text = chef.suggest_recipe(inventory, user_text)
 
-    elif intent == "RESTOCK_REQUEST":
-        # Check low stock logic (mock logic or DB based)
-        inventory = db_manager.get_inventory()
-        low_stock_items = [i for i in inventory if i.get('status') == 'Low' or i.get('status') == 'Empty']
-        
-        if not low_stock_items:
-             response_text = "I checked your inventory, and everything looks well-stocked! Nothing needs ordering."
-        else:
-             # Trigger Automation
-             success = automation.order_items(low_stock_items)
-             items_str = ", ".join([i['name'] for i in low_stock_items])
-             if success:
-                 response_text = f"I've initiated an order for the following low-stock items: {items_str}. You should receive a confirmation soon."
-             else:
-                 response_text = f"I tried to order {items_str}, but encountered an issue with the automation service."
+    elif intent == "RESTOCK_REQUEST" or intent == "BUY_ITEM":
+        # Check if user specified items
+        prompt_extraction = f"""
+        Does the user want to buy specific items or just generally restock?
+        USER QUERY: "{user_text}"
+        If specific, return a JSON list of item names: ["milk", "eggs"].
+        If general/all low stock, return "ALL_LOW_STOCK".
+        """
+        try:
+            extraction = model.generate_content(prompt_extraction).text
+            # Clean JSON
+            import re
+            match = re.search(r'\[.*\]', extraction, re.DOTALL)
+            
+            items_to_buy = []
+            conversation_response = ""
+            
+            if match:
+                 items_to_buy = json.loads(match.group(0))
+                 conversation_response = f"Sure, I'll look for {', '.join(items_to_buy)} on Amazon."
+            else:
+                 # Fallback to DB Low Stock
+                 inventory = db_manager.get_inventory()
+                 items_to_buy = [i['name'] for i in inventory if i.get('status', '').lower() in ['low', 'empty']]
+                 if not items_to_buy:
+                     return "Your inventory looks healthy! Nothing to restock."
+                 conversation_response = f"I found these low-stock items: {', '.join(items_to_buy)}. Starting the order process..."
+            
+            # Trigger Automation
+            # We return the initial message, but ideally we want to stream the logs?
+            # For this sync API, we'll run it and return the full report.
+            # Ideally background task, but user wants "step by step success results".
+            # Achieving "step by step" in distinct HTTP response is hard without websockets.
+            # We will return the FULL log summary.
+            
+            # print(f"[AGENT] triggering order for: {items_to_buy}")
+            logs = automation.order_items(items_to_buy)
+            
+            response_text = f"{conversation_response}\n\n**Automation Report:**\n{logs}"
+
+        except Exception as e:
+            print(f"Restock Logic Error: {e}")
+            response_text = "I ran into a problem trying to process your order request."
 
     elif intent == "ADD_ITEM":
         # This might be tricky via text without scanning, but let's try parsing

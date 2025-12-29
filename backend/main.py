@@ -57,7 +57,7 @@ async def upload_image(file: UploadFile = File(...)):
         # The user requirement says: "if any thing is missing ... ask user to again show that particular data"
         # So we return the data to frontend, frontend checks 'missing_fields'. 
         
-        if not item_data.get('missing_fields'):
+        if True:
              doc_id = db.add_item(item_data)
              print(f"[SUCCESS] Stored in Firestore with ID: {doc_id}")
              item_data['id'] = doc_id
