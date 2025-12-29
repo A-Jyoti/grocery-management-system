@@ -103,6 +103,24 @@ def get_alerts():
         "total_alerts": len(expiring) + len(empty) + len(low_stock)
     }
 
+# ... imports
+from chatbot import get_chat_response, get_history, clear_history
+
+# ... [Existing Code]
+
+@app.post("/chat")
+async def chat_endpoint(request: dict):
+    """
+    Text-only chat endpoint for the frontend.
+    Expects JSON: {"message": "user text"}
+    """
+    user_text = request.get("message", "")
+    if not user_text:
+        return JSONResponse(status_code=400, content={"error": "Empty message"})
+    
+    response_text = get_chat_response(user_text)
+    return {"response": response_text, "history": get_history()}
+
 @app.post("/voice-command")
 async def voice_command(file: UploadFile = File(...)):
     """
@@ -131,17 +149,10 @@ async def voice_command(file: UploadFile = File(...)):
         if not transcribed_text:
              print("[ERROR] No transcription text received.")
              return JSONResponse(status_code=400, content={"error": "Could not understand audio"})
-
-        # Get Inventory Context
-        inventory = db.get_all_items()
         
-        # Get Chatbot Response
-        from bot_module.chatbot import get_chat_response, get_history
-        # wait, the import might fail if I'm not careful about module path. 
-        # Using relative import as before:
-        from chatbot import get_chat_response, get_history
-        
-        response_text = get_chat_response(transcribed_text, inventory)
+        # Get Chatbot Response using NEW LOGIC
+        # Note: We don't need to pass inventory anymore, chatbot handles it internally via intent loop
+        response_text = get_chat_response(transcribed_text)
         print(f"[DEBUG] Chatbot Response: '{response_text}'")
 
         # Generate Audio Response
@@ -159,7 +170,6 @@ async def voice_command(file: UploadFile = File(...)):
         if not audio_bytes:
              return JSONResponse(status_code=500, content={"error": "TTS generation failed"})
         
-        # Return audio + history headers
         import json
         history_str = json.dumps(get_history())
         

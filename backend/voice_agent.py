@@ -35,8 +35,7 @@ def speak(text: str) -> bytes:
         )
         # Combine the generator into bytes
         audio_bytes = b"".join(audio_generator)
-        # return audio_bytes
-        return audio_generator
+        return audio_bytes
     except Exception as e:
         print(f"Error in speak: {e}")
         return b""

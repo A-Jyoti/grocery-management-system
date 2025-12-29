@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 
 const MyManager = ({ chatHistory = [] }) => {
     const [messages, setMessages] = useState([
-        { role: 'assistant', content: 'Hello! I am your kitchen manager. Ask me for recipes or help with your grocery list.' },
+        { role: 'assistant', content: 'Hello! I am your kitchen manager. Ask me to check inventory, suggest recipes, or restock items.' },
         ...chatHistory
     ]);
     const [input, setInput] = useState('');
@@ -29,20 +29,37 @@ const MyManager = ({ chatHistory = [] }) => {
         }
     }, [messages]);
 
-    const handleSend = () => {
+    const handleSend = async () => {
         if (!input.trim()) return;
 
-        const newMsg = { role: 'user', content: input };
+        const userText = input;
+        const newMsg = { role: 'user', content: userText };
         setMessages(prev => [...prev, newMsg]);
         setInput('');
 
-        // Mock Response for text (since backend is voice-first currently)
-        setTimeout(() => {
+        try {
+            const response = await fetch('http://localhost:8000/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: userText })
+            });
+
+            if (!response.ok) throw new Error("Network error");
+
+            const data = await response.json();
+
             setMessages(prev => [...prev, {
                 role: 'assistant',
-                content: `I heard you say "${newMsg.content}". I can help with that! (Text response is mocked for now).`
+                content: data.response
             }]);
-        }, 1000);
+
+        } catch (error) {
+            console.error("Chat Error:", error);
+            setMessages(prev => [...prev, {
+                role: 'assistant',
+                content: "I'm having trouble connecting to my brain right now. Please try again."
+            }]);
+        }
     };
 
     return (
