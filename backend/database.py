@@ -19,13 +19,54 @@ class FirestoreDB:
         self.db = firestore.client() if firebase_admin._apps else None
 
     def add_item(self, data: dict):
-        """Add scanned item to 'inventory' collection."""
+        """Add scanned item to 'inventory' collection. Aggregates if name exists."""
         if not self.db: return None
-        # Add basic timestamp
-        doc_data = data.copy()
-        doc_data['created_at'] = firestore.SERVER_TIMESTAMP
-        doc_ref = self.db.collection('inventory').add(doc_data)
-        return doc_ref[1].id
+        
+        # Check if item exists (simple case-insensitive match)
+        existing_items = self.search_items(data.get('name', ''))
+        # Filter for exact-ish match to avoid "Apple Pie" matching "Apple" incorrectly if search is partial
+        # But search_items is partial. Let's do exact match check.
+        target_item = None
+        for item in existing_items:
+            if item.get('name', '').lower() == data.get('name', '').lower():
+                target_item = item
+                break
+        
+        if target_item:
+            # Update quantity
+            new_qty = self._sum_quantities(target_item.get('quantity'), data.get('quantity'))
+            self.db.collection('inventory').document(target_item['id']).update({
+                'quantity': new_qty,
+                'updated_at': firestore.SERVER_TIMESTAMP
+            })
+            print(f"[INFO] Aggregated item {data['name']}. New Qty: {new_qty}")
+            return target_item['id']
+        else:
+            # Create new
+            doc_data = data.copy()
+            doc_data['created_at'] = firestore.SERVER_TIMESTAMP
+            doc_ref = self.db.collection('inventory').add(doc_data)
+            return doc_ref[1].id
+
+    def _sum_quantities(self, qty1, qty2):
+        """Helper to sum two quantity strings if they are numbers."""
+        try:
+            # Try to treat as integers
+            v1 = int(''.join(filter(str.isdigit, str(qty1)))) if any(c.isdigit() for c in str(qty1)) else 1
+            v2 = int(''.join(filter(str.isdigit, str(qty2)))) if any(c.isdigit() for c in str(qty2)) else 1
+            
+            # Simple heuristic: if original had unit like 'g' or 'kg' or 'pcs', preserve it?
+            # For now, just returning the number implies units are lost unless we detect them.
+            # User asked to "increase the amount count", implying a counter is fine.
+            # Let's try to keep the suffix of the first item if exists.
+            
+            import re
+            match = re.search(r"[a-zA-Z]+", str(qty1))
+            unit = match.group(0) if match else ""
+            
+            return f"{v1 + v2}{unit}"
+        except:
+            return f"{qty1}, {qty2}"
 
     def _convert_timestamps(self, data: dict):
         """Recursively convert datetime/Timestamp objects to strings."""

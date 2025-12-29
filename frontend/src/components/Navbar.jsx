@@ -1,43 +1,110 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
-import { Home, ShoppingBag, Bell, ShoppingBasket } from 'lucide-react';
+import React, { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import {
+    Refrigerator,
+    ChefHat,
+    Zap,
+    Heart,
+    ShoppingCart,
+    Menu,
+    X
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 
 const Navbar = () => {
+    const location = useLocation();
+    const [isOpen, setIsOpen] = useState(false);
+
     const navItems = [
-        { path: '/', icon: Home, label: 'Home' },
-        { path: '/inventory', icon: ShoppingBag, label: 'Inventory' },
-        { path: '/alerts', icon: Bell, label: 'Alerts' },
+        { name: 'My Kitchen', path: '/', icon: <Refrigerator className="w-5 h-5" /> },
+        { name: 'My Manager', path: '/manager', icon: <ChefHat className="w-5 h-5" /> },
+        { name: 'My Feed', path: '/feed', icon: <Zap className="w-5 h-5" /> },
+        { name: 'Favorites', path: '/favorites', icon: <Heart className="w-5 h-5" /> },
+        { name: 'Buy', path: '/buy', icon: <ShoppingCart className="w-5 h-5" /> },
     ];
 
+    const isActive = (path) => location.pathname === path;
+
     return (
-        <nav className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <nav className="fixed top-0 left-0 right-0 z-50 glass border-b border-white/40">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between h-16">
-                    <div className="flex items-center">
-                        <div className="flex-shrink-0 flex items-center mr-8">
-                            <ShoppingBasket className="h-8 w-8 text-indigo-600 mr-2" />
-                            <span className="font-bold text-xl text-slate-800 tracking-tight">GroceryGenius</span>
+                <div className="flex justify-between h-20 items-center">
+
+                    {/* Logo */}
+                    <Link to="/" className="flex-shrink-0 flex items-center gap-3 group">
+                        <div className="bg-gradient-to-tr from-emerald-500 to-teal-500 p-2 rounded-xl shadow-lg group-hover:scale-110 transition-transform duration-300">
+                            <ChefHat className="text-white w-8 h-8" />
                         </div>
-                        <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
-                            {navItems.map((item) => (
-                                <NavLink
-                                    key={item.path}
-                                    to={item.path}
-                                    className={({ isActive }) =>
-                                        `inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-all duration-200 ${isActive
-                                            ? 'border-indigo-500 text-indigo-600'
-                                            : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                                        }`
-                                    }
-                                >
-                                    <item.icon className="h-4 w-4 mr-2" />
-                                    {item.label}
-                                </NavLink>
-                            ))}
-                        </div>
+                        <span className="font-bold text-2xl tracking-tight text-slate-800">
+                            Smart<span className="text-teal-600">Grocery</span>
+                        </span>
+                    </Link>
+
+                    {/* Desktop Menu */}
+                    <div className="hidden md:flex items-center space-x-1">
+                        {navItems.map((item) => (
+                            <Link
+                                key={item.path}
+                                to={item.path}
+                                className={`relative px-4 py-3 rounded-xl flex items-center gap-2 transition-all duration-300 ${isActive(item.path)
+                                        ? 'text-teal-700 font-semibold bg-teal-50/50 shadow-sm'
+                                        : 'text-slate-600 hover:text-teal-600 hover:bg-white/50'
+                                    }`}
+                            >
+                                {item.icon}
+                                <span>{item.name}</span>
+                                {isActive(item.path) && (
+                                    <motion.div
+                                        layoutId="activeTab"
+                                        className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full mx-4 mb-2"
+                                    />
+                                )}
+                            </Link>
+                        ))}
+                    </div>
+
+                    {/* Mobile Menu Button */}
+                    <div className="md:hidden flex items-center">
+                        <button
+                            onClick={() => setIsOpen(!isOpen)}
+                            className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
+                        >
+                            {isOpen ? <X className="w-7 h-7" /> : <Menu className="w-7 h-7" />}
+                        </button>
                     </div>
                 </div>
             </div>
+
+            {/* Mobile Menu Dropdown */}
+            <AnimatePresence>
+                {isOpen && (
+                    <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="md:hidden glass border-t border-white/40 overflow-hidden"
+                    >
+                        <div className="px-4 py-4 space-y-2">
+                            {navItems.map((item) => (
+                                <Link
+                                    key={item.path}
+                                    to={item.path}
+                                    onClick={() => setIsOpen(false)}
+                                    className={`flex items-center gap-3 px-4 py-4 rounded-xl text-lg font-medium transition-colors ${isActive(item.path)
+                                            ? 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 text-teal-700'
+                                            : 'text-slate-600 hover:bg-white/50'
+                                        }`}
+                                >
+                                    <div className={`${isActive(item.path) ? 'text-teal-600' : 'text-slate-400'}`}>
+                                        {item.icon}
+                                    </div>
+                                    {item.name}
+                                </Link>
+                            ))}
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </nav>
     );
 };
