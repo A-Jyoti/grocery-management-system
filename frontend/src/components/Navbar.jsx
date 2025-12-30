@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
     Refrigerator,
     ChefHat,
@@ -7,13 +7,17 @@ import {
     Heart,
     ShoppingCart,
     Menu,
-    X
+    X,
+    LogOut
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAuth } from '../context/AuthContext';
 
 const Navbar = () => {
     const location = useLocation();
     const [isOpen, setIsOpen] = useState(false);
+    const { currentUser, logout } = useAuth();
+    const navigate = useNavigate();
 
     const navItems = [
         { name: 'My Kitchen', path: '/', icon: <Refrigerator className="w-5 h-5" /> },
@@ -24,6 +28,15 @@ const Navbar = () => {
     ];
 
     const isActive = (path) => location.pathname === path;
+
+    const handleLogout = async () => {
+        try {
+            await logout();
+            navigate('/login');
+        } catch (error) {
+            console.error("Failed to log out", error);
+        }
+    };
 
     return (
         <nav className="fixed top-0 left-0 right-0 z-50 glass border-b border-white/40">
@@ -42,25 +55,40 @@ const Navbar = () => {
 
                     {/* Desktop Menu */}
                     <div className="hidden md:flex items-center space-x-1">
-                        {navItems.map((item) => (
-                            <Link
-                                key={item.path}
-                                to={item.path}
-                                className={`relative px-4 py-3 rounded-xl flex items-center gap-2 transition-all duration-300 ${isActive(item.path)
-                                        ? 'text-teal-700 font-semibold bg-teal-50/50 shadow-sm'
-                                        : 'text-slate-600 hover:text-teal-600 hover:bg-white/50'
-                                    }`}
-                            >
-                                {item.icon}
-                                <span>{item.name}</span>
-                                {isActive(item.path) && (
-                                    <motion.div
-                                        layoutId="activeTab"
-                                        className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full mx-4 mb-2"
-                                    />
-                                )}
+                        {currentUser ? (
+                            <>
+                                {navItems.map((item) => (
+                                    <Link
+                                        key={item.path}
+                                        to={item.path}
+                                        className={`relative px-4 py-3 rounded-xl flex items-center gap-2 transition-all duration-300 ${isActive(item.path)
+                                            ? 'text-teal-700 font-semibold bg-teal-50/50 shadow-sm'
+                                            : 'text-slate-600 hover:text-teal-600 hover:bg-white/50'
+                                            }`}
+                                    >
+                                        {item.icon}
+                                        <span>{item.name}</span>
+                                        {isActive(item.path) && (
+                                            <motion.div
+                                                layoutId="activeTab"
+                                                className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full mx-4 mb-2"
+                                            />
+                                        )}
+                                    </Link>
+                                ))}
+                                <button
+                                    onClick={handleLogout}
+                                    className="relative px-4 py-3 rounded-xl flex items-center gap-2 text-slate-600 hover:text-red-500 hover:bg-red-50 transition-all duration-300"
+                                >
+                                    <LogOut className="w-5 h-5" />
+                                    <span>Logout</span>
+                                </button>
+                            </>
+                        ) : (
+                            <Link to="/login" className="px-6 py-2 bg-teal-500 text-white rounded-xl shadow hover:bg-teal-600 font-semibold transition-colors">
+                                Log In
                             </Link>
-                        ))}
+                        )}
                     </div>
 
                     {/* Mobile Menu Button */}
@@ -85,22 +113,44 @@ const Navbar = () => {
                         className="md:hidden glass border-t border-white/40 overflow-hidden"
                     >
                         <div className="px-4 py-4 space-y-2">
-                            {navItems.map((item) => (
+                            {currentUser ? (
+                                <>
+                                    {navItems.map((item) => (
+                                        <Link
+                                            key={item.path}
+                                            to={item.path}
+                                            onClick={() => setIsOpen(false)}
+                                            className={`flex items-center gap-3 px-4 py-4 rounded-xl text-lg font-medium transition-colors ${isActive(item.path)
+                                                ? 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 text-teal-700'
+                                                : 'text-slate-600 hover:bg-white/50'
+                                                }`}
+                                        >
+                                            <div className={`${isActive(item.path) ? 'text-teal-600' : 'text-slate-400'}`}>
+                                                {item.icon}
+                                            </div>
+                                            {item.name}
+                                        </Link>
+                                    ))}
+                                    <button
+                                        onClick={() => {
+                                            handleLogout();
+                                            setIsOpen(false);
+                                        }}
+                                        className="w-full flex items-center gap-3 px-4 py-4 rounded-xl text-lg font-medium text-red-500 hover:bg-red-50 transition-colors"
+                                    >
+                                        <LogOut className="text-red-500 w-5 h-5" />
+                                        Logout
+                                    </button>
+                                </>
+                            ) : (
                                 <Link
-                                    key={item.path}
-                                    to={item.path}
+                                    to="/login"
                                     onClick={() => setIsOpen(false)}
-                                    className={`flex items-center gap-3 px-4 py-4 rounded-xl text-lg font-medium transition-colors ${isActive(item.path)
-                                            ? 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 text-teal-700'
-                                            : 'text-slate-600 hover:bg-white/50'
-                                        }`}
+                                    className="block w-full text-center px-4 py-4 bg-teal-500 text-white rounded-xl font-bold shadow hover:bg-teal-600 transition-colors"
                                 >
-                                    <div className={`${isActive(item.path) ? 'text-teal-600' : 'text-slate-400'}`}>
-                                        {item.icon}
-                                    </div>
-                                    {item.name}
+                                    Log In
                                 </Link>
-                            ))}
+                            )}
                         </div>
                     </motion.div>
                 )}

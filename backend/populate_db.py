@@ -1,9 +1,15 @@
 
-from backend.database import db
-from datetime import datetime, timedelta
 
-def populate_inventory():
-    print("--- Populating Inventory ---")
+from database import db
+from datetime import datetime, timedelta
+import sys
+
+def populate_inventory(user_id: str):
+    if not user_id:
+        print("Error: user_id is required.")
+        return
+
+    print(f"--- Populating Inventory for User: {user_id} ---")
     
     # Mock Data
     # Current Date Assumption: Dec 27, 2025
@@ -44,7 +50,7 @@ def populate_inventory():
     for item in items:
         try:
             # We use db.add_item which adds timestamp
-            db.add_item(item)
+            db.add_item(item, user_id)
             print(f"Added: {item['name']}")
             count += 1
         except Exception as e:
@@ -53,4 +59,9 @@ def populate_inventory():
     print(f"\nSuccessfully added {count} items to the database.")
 
 if __name__ == "__main__":
-    populate_inventory()
+    if len(sys.argv) > 1:
+        uid = sys.argv[1]
+        populate_inventory(uid)
+    else:
+        print("Usage: python populate_db.py <user_id>")
+        print("Please provide the User ID (UID) from Firebase Console or /auth/me")

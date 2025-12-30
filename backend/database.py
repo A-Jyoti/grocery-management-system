@@ -18,14 +18,22 @@ class FirestoreDB:
         
         self.db = firestore.client() if firebase_admin._apps else None
 
-    def add_item(self, data: dict):
-        """Add scanned item to 'inventory' collection. Aggregates if name exists."""
-        if not self.db: return None
+    def _get_inventory_ref(self, user_id: str):
+        """Helper to get the inventory collection reference for a specific user."""
+        if not self.db or not user_id: return None
+        return self.db.collection('users').document(user_id).collection('inventory')
+
+    def add_item(self, data: dict, user_id: str):
+        """Add scanned item to user's 'inventory' collection. Aggregates if name exists."""
+        if not self.db or not user_id: return None
+        
+        inventory_ref = self._get_inventory_ref(user_id)
         
         # Check if item exists (simple case-insensitive match)
-        existing_items = self.search_items(data.get('name', ''))
-        # Filter for exact-ish match to avoid "Apple Pie" matching "Apple" incorrectly if search is partial
-        # But search_items is partial. Let's do exact match check.
+        # Note: Ideally do a query, but scanning all for duplicate check is expensive if list is huge.
+        # For now, we fetch all. Optimize later.
+        existing_items = self.search_items(data.get('name', ''), user_id)
+        
         target_item = None
         for item in existing_items:
             if item.get('name', '').lower() == data.get('name', '').lower():
@@ -35,17 +43,17 @@ class FirestoreDB:
         if target_item:
             # Update quantity
             new_qty = self._sum_quantities(target_item.get('quantity'), data.get('quantity'))
-            self.db.collection('inventory').document(target_item['id']).update({
+            inventory_ref.document(target_item['id']).update({
                 'quantity': new_qty,
                 'updated_at': firestore.SERVER_TIMESTAMP
             })
-            print(f"[INFO] Aggregated item {data['name']}. New Qty: {new_qty}")
+            print(f"[INFO] Aggregated item {data['name']} for user {user_id}. New Qty: {new_qty}")
             return target_item['id']
         else:
             # Create new
             doc_data = data.copy()
             doc_data['created_at'] = firestore.SERVER_TIMESTAMP
-            doc_ref = self.db.collection('inventory').add(doc_data)
+            doc_ref = inventory_ref.add(doc_data)
             return doc_ref[1].id
 
     def _sum_quantities(self, qty1, qty2):
@@ -54,11 +62,6 @@ class FirestoreDB:
             # Try to treat as integers
             v1 = int(''.join(filter(str.isdigit, str(qty1)))) if any(c.isdigit() for c in str(qty1)) else 1
             v2 = int(''.join(filter(str.isdigit, str(qty2)))) if any(c.isdigit() for c in str(qty2)) else 1
-            
-            # Simple heuristic: if original had unit like 'g' or 'kg' or 'pcs', preserve it?
-            # For now, just returning the number implies units are lost unless we detect them.
-            # User asked to "increase the amount count", implying a counter is fine.
-            # Let's try to keep the suffix of the first item if exists.
             
             import re
             match = re.search(r"[a-zA-Z]+", str(qty1))
@@ -77,10 +80,10 @@ class FirestoreDB:
                  self._convert_timestamps(value)
         return data
 
-    def get_all_items(self):
-        """Retrieve all documents."""
-        if not self.db: return []
-        docs = self.db.collection('inventory').stream()
+    def get_all_items(self, user_id: str):
+        """Retrieve all documents for a user."""
+        if not self.db or not user_id: return []
+        docs = self._get_inventory_ref(user_id).stream()
         items = []
         for doc in docs:
             item = doc.to_dict()
@@ -88,17 +91,17 @@ class FirestoreDB:
             items.append(self._convert_timestamps(item))
         return items
 
-    def update_item_status(self, item_id: str, status: str):
+    def update_item_status(self, item_id: str, status: str, user_id: str):
         """Update stock level."""
-        if not self.db: return False
-        doc_ref = self.db.collection('inventory').document(item_id)
+        if not self.db or not user_id: return False
+        doc_ref = self._get_inventory_ref(user_id).document(item_id)
         doc_ref.update({'status': status})
         return True
 
-    def get_low_stock_items(self):
+    def get_low_stock_items(self, user_id: str):
         """Filter items where status is 'Low'."""
-        if not self.db: return []
-        docs = self.db.collection('inventory').where('status', '==', 'Low').stream()
+        if not self.db or not user_id: return []
+        docs = self._get_inventory_ref(user_id).where('status', '==', 'Low').stream()
         items = []
         for doc in docs:
             item = doc.to_dict()
@@ -106,10 +109,10 @@ class FirestoreDB:
             items.append(self._convert_timestamps(item))
         return items
     
-    def get_empty_items(self):
+    def get_empty_items(self, user_id: str):
         """Filter items where status is 'Empty'."""
-        if not self.db: return []
-        docs = self.db.collection('inventory').where('status', '==', 'Empty').stream()
+        if not self.db or not user_id: return []
+        docs = self._get_inventory_ref(user_id).where('status', '==', 'Empty').stream()
         items = []
         for doc in docs:
             item = doc.to_dict()
@@ -117,13 +120,11 @@ class FirestoreDB:
             items.append(self._convert_timestamps(item))
         return items
 
-    def get_expiring_soon_items(self, days_threshold=10):
+    def get_expiring_soon_items(self, user_id: str, days_threshold=10):
         """Get items expiring within X days."""
-        if not self.db: return []
+        if not self.db or not user_id: return []
         
-        # This is a client-side filter for simplicity regarding date formats
-        # Ideally, store dates as Timestamp objects in Firestore for efficient server-side querying
-        docs = self.db.collection('inventory').stream()
+        docs = self._get_inventory_ref(user_id).stream()
         expiring = []
         
         today = datetime.now()
@@ -142,39 +143,36 @@ class FirestoreDB:
                 # Try parsing ISO format YYYY-MM-DD
                 exp_date = datetime.strptime(expiry_str, "%Y-%m-%d")
                 
-                # Check if expiring in the window (and not already expired ideally, or include expired)
                 if today <= exp_date <= threshold:
                     expiring.append(item)
                 elif exp_date < today:
                     item['is_expired'] = True
-                    expiring.append(item) # Add expired items too?
+                    expiring.append(item)
             except ValueError:
-                pass # access invalid date format
+                pass 
                 
         return expiring
 
     
-    def delete_item_by_name(self, name_query: str):
+    def delete_item_by_name(self, name_query: str, user_id: str):
         """Delete items matching the name query (case-insensitive partial match)."""
-        if not self.db: return False
+        if not self.db or not user_id: return False
         
-        # Firestore doesn't support native case-insensitive search easily without external tools.
-        # We will fetch all and filter in python for this prototype.
-        docs = self.db.collection('inventory').stream()
+        docs = self._get_inventory_ref(user_id).stream()
         deleted_count = 0
         
         for doc in docs:
             item = doc.to_dict()
             if name_query.lower() in item.get('name', '').lower():
-                self.db.collection('inventory').document(doc.id).delete()
+                self._get_inventory_ref(user_id).document(doc.id).delete()
                 deleted_count += 1
                 
         return deleted_count
 
-    def search_items(self, query: str):
+    def search_items(self, query: str, user_id: str):
         """Search items by name."""
-        if not self.db: return []
-        docs = self.db.collection('inventory').stream()
+        if not self.db or not user_id: return []
+        docs = self._get_inventory_ref(user_id).stream()
         results = []
         for doc in docs:
             item = doc.to_dict()

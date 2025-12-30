@@ -5,8 +5,14 @@ import { motion } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import ImageUpload from '../components/ImageUpload';
 
+import { useAuth } from '../context/AuthContext';
+
 const MyKitchen = ({ inventory, refreshInventory }) => {
     const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+    const { currentUser } = useAuth();
+
+    const username = currentUser?.displayName || currentUser?.email?.split('@')[0] || "My";
+    const titleText = username.charAt(0).toUpperCase() + username.slice(1);
 
     const handleUploadSuccess = (data) => {
         setIsUploadModalOpen(false);
@@ -23,7 +29,7 @@ const MyKitchen = ({ inventory, refreshInventory }) => {
             <header className="mb-8 flex justify-between items-end px-2">
                 <div>
                     <h1 className="text-4xl font-bold text-slate-900 tracking-tight">
-                        My <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500">Kitchen</span>
+                        {titleText}'s <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500">Kitchen</span>
                     </h1>
                     <p className="text-slate-500 mt-2 text-lg">Manage your pantry and groceries.</p>
                 </div>

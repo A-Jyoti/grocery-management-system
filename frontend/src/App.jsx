@@ -20,13 +20,22 @@ const ScrollToTop = () => {
   return null;
 };
 
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
+import Login from './pages/Login';
+import Signup from './pages/Signup';
+
+import { useAuth } from './context/AuthContext';
+
 // Main App Layout
 function AppContent() {
   const [inventory, setInventory] = useState([]);
   const [chatHistory, setChatHistory] = useState([]);
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
 
   const fetchInventory = async () => {
+    if (!currentUser) return;
     try {
       const response = await api.get('/inventory');
       setInventory(response.data);
@@ -37,7 +46,7 @@ function AppContent() {
 
   useEffect(() => {
     fetchInventory();
-  }, []);
+  }, [currentUser]);
 
   const handleVoiceResponse = (history) => {
     setChatHistory(history);
@@ -51,16 +60,49 @@ function AppContent() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
         <Routes>
-          <Route path="/" element={<MyKitchen inventory={inventory} refreshInventory={fetchInventory} />} />
-          <Route path="/manager" element={<MyManager chatHistory={chatHistory} />} />
-          <Route path="/feed" element={<MyFeed />} />
-          <Route path="/favorites" element={<Favorites />} />
-          <Route path="/buy" element={<BuySection />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+
+          <Route path="/" element={
+            <ProtectedRoute>
+              <MyKitchen inventory={inventory} refreshInventory={fetchInventory} />
+            </ProtectedRoute>
+          } />
+          <Route path="/manager" element={
+            <ProtectedRoute>
+              <MyManager chatHistory={chatHistory} />
+            </ProtectedRoute>
+          } />
+          <Route path="/feed" element={
+            <ProtectedRoute>
+              <MyFeed />
+            </ProtectedRoute>
+          } />
+          <Route path="/favorites" element={
+            <ProtectedRoute>
+              <Favorites />
+            </ProtectedRoute>
+          } />
+          <Route path="/buy" element={
+            <ProtectedRoute>
+              <BuySection />
+            </ProtectedRoute>
+          } />
         </Routes>
       </main>
 
-      {/* Global Voice Control */}
-      <VoiceControl onResponse={handleVoiceResponse} />
+      {/* Global Voice Control, only show if authenticated? */}
+      {/* ProtectedRoute doesn't wrap this, but we should probably hide it if not logged in.
+          Navbar handles it? Layout refactoring might be better but for now: */}
+      <Routes>
+        <Route path="*" element={
+          <ProtectedRoute>
+            <VoiceControl onResponse={handleVoiceResponse} />
+          </ProtectedRoute>
+        } />
+        <Route path="/login" element={null} />
+        <Route path="/signup" element={null} />
+      </Routes>
     </div>
   );
 }
@@ -68,7 +110,9 @@ function AppContent() {
 export default function App() {
   return (
     <Router>
-      <AppContent />
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
     </Router>
   );
 }
