@@ -93,7 +93,7 @@ def process_dynamic_transaction(user_name, user_type):
         start_time = time.time()
         
         # 100% REAL API CALL
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel("gemini-2.5-flash-lite")
         response = model.generate_content(final_prompt)
         
         # 100% REAL LATENCY CALCULATION
