@@ -12,9 +12,7 @@ if GEMINI_API_KEY:
 
 model = genai.GenerativeModel('gemini-2.5-flash')
 
-from .observability import monitor_gemini_transaction
-
-@monitor_gemini_transaction("chef.suggest_recipe")
+@tracer.wrap(service="grocery-ai-backend", resource="chef.suggest_recipe")
 def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "guest") -> str:
     """
     Sends list to Gemini and returns recipe text with steps.
@@ -58,7 +56,7 @@ def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "g
         print(f"Error in suggest_recipe: {e}")
         return "Sorry, I couldn't generate a recipe at this time."
 
-@monitor_gemini_transaction("chef.ask_inventory")
+@tracer.wrap(service="grocery-ai-backend", resource="chef.ask_inventory")
 def ask_about_inventory(inventory_list: list, user_query: str, user_id: str = "guest") -> str:
     """
     Answers general questions about the inventory using Gemini.
