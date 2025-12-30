@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Mic, Image as ImageIcon, Bot, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
+import api from '../api';
 
 const MyManager = ({ chatHistory = [] }) => {
     const [messages, setMessages] = useState([
@@ -20,7 +21,6 @@ const MyManager = ({ chatHistory = [] }) => {
                 return [...prev, ...newMessages];
             });
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [chatHistory]);
 
     useEffect(() => {
@@ -38,15 +38,9 @@ const MyManager = ({ chatHistory = [] }) => {
         setInput('');
 
         try {
-            const response = await fetch('http://localhost:8000/chat', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: userText })
-            });
-
-            if (!response.ok) throw new Error("Network error");
-
-            const data = await response.json();
+            // Using axios api instance which handles credentials
+            const response = await api.post('/chat', { message: userText });
+            const data = response.data;
 
             setMessages(prev => [...prev, {
                 role: 'assistant',
@@ -55,9 +49,13 @@ const MyManager = ({ chatHistory = [] }) => {
 
         } catch (error) {
             console.error("Chat Error:", error);
+            const errorMessage = error.response?.status === 401
+                ? "You need to log in again to chat."
+                : "I'm having trouble connecting to my brain right now.";
+
             setMessages(prev => [...prev, {
                 role: 'assistant',
-                content: "I'm having trouble connecting to my brain right now. Please try again."
+                content: errorMessage
             }]);
         }
     };

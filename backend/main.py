@@ -1,28 +1,31 @@
-from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, Depends, HTTPException, Body, Request, Response, Cookie
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from database import db
 from ai_vision import analyze_image
 from chef import suggest_recipe, ask_about_inventory
 from voice_agent import speak, process_audio
 from restocker import add_low_stock_to_cart
+import firebase_admin
+from firebase_admin import auth
 import shutil
 import os
 import uuid
+from datetime import timedelta
 
 app = FastAPI(title="Smart Grocery Manager API")
 
 # CORS Setup
 origins = [
     "http://localhost:5173", # Vite default
-    "http://localhost:5174", # Vite alternate port
+    "http://localhost:5174", 
     "http://localhost:3000",
 ]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_credentials=True,
+    allow_credentials=True, # Important for Cookies
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -30,16 +33,81 @@ app.add_middleware(
 TEMP_DIR = "temp_uploads"
 os.makedirs(TEMP_DIR, exist_ok=True)
 
+# --- Authentication Dependency ---
+async def get_current_user(session: str = Cookie(None)):
+    """
+    Verifies the session cookie and returns the user_id (uid).
+    """
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated. No session cookie.")
+    
+    try:
+        # Verify the session cookie. In this case, check_revoked is True.
+        decoded_claims = auth.verify_session_cookie(session, check_revoked=True)
+        return decoded_claims['uid']
+    except auth.InvalidSessionCookieError:
+        raise HTTPException(status_code=401, detail="Invalid session cookie.")
+    except Exception as e:
+        print(f"Auth Error: {e}")
+        raise HTTPException(status_code=401, detail="Authentication failed.")
+
+# --- Auth Endpoints ---
+@app.post("/auth/login")
+async def login(request: Request):
+    """
+    Exchange ID Token for a Session Cookie.
+    """
+    try:
+        body = await request.json()
+        id_token = body.get('id_token')
+        if not id_token:
+             raise HTTPException(status_code=400, detail="ID Token required")
+
+        # Set session expiration to 5 days.
+        expires_in = timedelta(days=5)
+        
+        # Create the session cookie. This will also verify the ID token.
+        try:
+            session_cookie = auth.create_session_cookie(id_token, expires_in=expires_in)
+            
+            response = JSONResponse(content={'status': 'success'})
+            # Set cookie. Secure=False for localhost dev. httponly=True for security.
+            response.set_cookie(
+                key='session', 
+                value=session_cookie, 
+                expires=expires_in.total_seconds(),
+                httponly=True, 
+                secure=False, 
+                samesite='lax'
+            )
+            return response
+        except firebase_admin.auth.InvalidIdTokenError:
+             raise HTTPException(status_code=401, detail="Invalid ID Token")
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/auth/logout")
+async def logout():
+    response = JSONResponse(content={'status': 'logged_out'})
+    response.delete_cookie('session')
+    return response
+
+@app.get("/auth/me")
+async def get_me(user_id: str = Depends(get_current_user)):
+    return {"uid": user_id, "status": "authenticated"}
+
+# --- Application Endpoints ---
+
 @app.get("/")
 def read_root():
     return {"message": "Smart Grocery Manager Backend is running"}
 
 @app.post("/upload")
-async def upload_image(file: UploadFile = File(...)):
+async def upload_image(file: UploadFile = File(...), user_id: str = Depends(get_current_user)):
     """
     Accepts image -> Calls Vision -> Returns Item Data.
-    Does NOT save to DB immediately if there are missing fields - Front end should confirm.
-    But for this flow, we'll save and return the status.
+    Saves to User's Inventory.
     """
     try:
         content = await file.read()
@@ -47,25 +115,18 @@ async def upload_image(file: UploadFile = File(...)):
         # Analyze with Gemini
         item_data = analyze_image(content)
         
-        print(f"\n[DEBUG] Analyzed Image Data: {item_data}") # Log AI Response
+        print(f"\n[DEBUG] Analyzed Image Data: {item_data}") 
 
         if "error" in item_data:
             print(f"[ERROR] Vision Analysis Failed: {item_data.get('error')}")
             return JSONResponse(status_code=500, content=item_data)
         
-        # If no missing fields, or even if there are, we can choose to save 'draft' or just return
-        # The user requirement says: "if any thing is missing ... ask user to again show that particular data"
-        # So we return the data to frontend, frontend checks 'missing_fields'. 
-        
-        if not item_data.get('missing_fields'):
-             doc_id = db.add_item(item_data)
-             print(f"[SUCCESS] Stored in Firestore with ID: {doc_id}")
+        if True:
+             doc_id = db.add_item(item_data, user_id)
+             print(f"[SUCCESS] Stored in Firestore for user {user_id} with ID: {doc_id}")
              item_data['id'] = doc_id
              item_data['message'] = "Item added successfully."
         else:
-             print(f"[INFO] Missing fields detected: {item_data.get('missing_fields')}. Not saving automatically.")
-             # We don't save yet? Or we save with flag?
-             # Let's simple return it so user can "Rescan" or "Manual Input"
              item_data['message'] = f"Missing info: {', '.join(item_data['missing_fields'])}. Please rescan or edit."
         
         return item_data
@@ -74,27 +135,27 @@ async def upload_image(file: UploadFile = File(...)):
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 @app.post("/confirm-item")
-async def confirm_item(item: dict):
+async def confirm_item(item: dict, user_id: str = Depends(get_current_user)):
     """
     Endpoint to manually save item after user fix (optional).
     """
-    doc_id = db.add_item(item)
+    doc_id = db.add_item(item, user_id)
     return {"id": doc_id, "status": "saved"}
 
 @app.get("/inventory")
-def get_inventory():
-    """Returns current list from Firestore."""
-    items = db.get_all_items()
+def get_inventory(user_id: str = Depends(get_current_user)):
+    """Returns current list from Firestore for the logged-in user."""
+    items = db.get_all_items(user_id)
     return items
 
 @app.get("/alerts")
-def get_alerts():
+def get_alerts(user_id: str = Depends(get_current_user)):
     """
     Returns items expiring soon (10 days) and empty items.
     """
-    expiring = db.get_expiring_soon_items(days_threshold=10)
-    empty = db.get_empty_items()
-    low_stock = db.get_low_stock_items()
+    expiring = db.get_expiring_soon_items(user_id, days_threshold=10)
+    empty = db.get_empty_items(user_id)
+    low_stock = db.get_low_stock_items(user_id)
     
     return {
         "expiring_soon": expiring,
@@ -103,13 +164,10 @@ def get_alerts():
         "total_alerts": len(expiring) + len(empty) + len(low_stock)
     }
 
-# ... imports
-from chatbot import get_chat_response, get_history, clear_history
-
-# ... [Existing Code]
+from chatbot import get_chat_response, get_history
 
 @app.post("/chat")
-async def chat_endpoint(request: dict):
+async def chat_endpoint(request: dict, user_id: str = Depends(get_current_user)):
     """
     Text-only chat endpoint for the frontend.
     Expects JSON: {"message": "user text"}
@@ -118,16 +176,16 @@ async def chat_endpoint(request: dict):
     if not user_text:
         return JSONResponse(status_code=400, content={"error": "Empty message"})
     
-    response_text = get_chat_response(user_text)
-    return {"response": response_text, "history": get_history()}
+    response_text = get_chat_response(user_text, user_id)
+    return {"response": response_text, "history": get_history(user_id)}
 
 @app.post("/voice-command")
-async def voice_command(file: UploadFile = File(...)):
+async def voice_command(file: UploadFile = File(...), user_id: str = Depends(get_current_user)):
     """
     Accepts audio blob -> Transcribes -> Checks intent -> Returns audio response + text.
     """
     import uuid
-    print(f"[DEBUG] Voice Command Endpoint Hit. File: {file.filename}")
+    print(f"[DEBUG] Voice Command Endpoint Hit. File: {file.filename} User: {user_id}")
     
     unique_filename = f"temp_{uuid.uuid4()}.wav"
     filepath = os.path.join(TEMP_DIR, unique_filename)
@@ -150,9 +208,8 @@ async def voice_command(file: UploadFile = File(...)):
              print("[ERROR] No transcription text received.")
              return JSONResponse(status_code=400, content={"error": "Could not understand audio"})
         
-        # Get Chatbot Response using NEW LOGIC
-        # Note: We don't need to pass inventory anymore, chatbot handles it internally via intent loop
-        response_text = get_chat_response(transcribed_text)
+        # Get Chatbot Response
+        response_text = get_chat_response(transcribed_text, user_id)
         print(f"[DEBUG] Chatbot Response: '{response_text}'")
 
         # Generate Audio Response
@@ -171,7 +228,7 @@ async def voice_command(file: UploadFile = File(...)):
              return JSONResponse(status_code=500, content={"error": "TTS generation failed"})
         
         import json
-        history_str = json.dumps(get_history())
+        history_str = json.dumps(get_history(user_id))
         
         # Ensure headers represent safe info
         response_text_safe = response_text.replace('\n', ' ').strip()
@@ -190,8 +247,8 @@ async def voice_command(file: UploadFile = File(...)):
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 @app.post("/restock")
-async def trigger_restock(background_tasks: BackgroundTasks):
-    low_stock = db.get_low_stock_items()
+async def trigger_restock(background_tasks: BackgroundTasks, user_id: str = Depends(get_current_user)):
+    low_stock = db.get_low_stock_items(user_id)
     if low_stock:
         background_tasks.add_task(add_low_stock_to_cart, low_stock)
         return {"message": "Restocking started in background."}

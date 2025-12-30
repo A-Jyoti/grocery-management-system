@@ -16,73 +16,78 @@ if GEMINI_API_KEY:
 model = genai.GenerativeModel('gemini-2.5-flash')
 
 # Simple in-memory history
-chat_history = []
+# In-memory history keyed by user_id
+# Format: { "user_id": [ {"role": "user", "content": "..."}, ... ] }
+chat_histories = {}
 
-def get_chat_response(user_text: str) -> str:
+def get_chat_response(user_text: str, user_id: str) -> str:
     """
     Main entry point for the AI Agent.
     Implements the Intent -> Reasoning -> Action -> Response Loop.
     """
-    global chat_history
     
     if not GEMINI_API_KEY:
         return "I can't chat right now (Missing API Key)."
+    
+    # Ensure history exists for user
+    if user_id not in chat_histories:
+        chat_histories[user_id] = []
+    
+    user_history = chat_histories[user_id]
 
     # 1. CLASSIFY INTENT
     intent = _classify_intent(user_text)
-    print(f"[AGENT] Detected Intent: {intent}")
+    print(f"[AGENT] Detected Intent: {intent} for User: {user_id}")
 
     response_text = ""
 
     # 2. EXECUTE LOGIC BASED ON INTENT
     if intent == "INVENTORY_QUERY":
-        inventory = db_manager.get_inventory()
-        # Summarize inventory for context
-        # inv_summary = "\n".join([f"- {i['name']} ({i['quantity']})" for i in inventory]) if inventory else "Inventory is empty."
-        
-        # prompt = f"""
-        # CONTEXT: User's Inventory:
-        # {inv_summary}
-        
-        # USER QUERY: "{user_text}"
-        
-        # INSTRUCTIONS: Answer the user's question specifically about their inventory. 
-        # If they ask for something not there, say it's missing.
-        # """
-        # response_text = _generate_ai_response(prompt)
+        inventory = db_manager.get_inventory(user_id)
         response_text = chef.ask_about_inventory(inventory, user_text)
 
     elif intent == "RECIPE_SUGGESTION":
-        inventory = db_manager.get_inventory()
-        inv_summary = "\n".join([f"- {i['name']}" for i in inventory]) if inventory else "Nothing."
-        
-        # prompt = f"""
-        # CONTEXT: Available Ingredients:
-        # {inv_summary}
-        
-        # USER QUERY: "{user_text}"
-        
-        # INSTRUCTIONS: Suggest a recipe using ONLY or MOSTLY the available ingredients. 
-        # If crucial items are missing, mention what needs to be bought.
-        # """
-        # response_text = _generate_ai_response(prompt)
+        inventory = db_manager.get_inventory(user_id)
         response_text = chef.suggest_recipe(inventory, user_text)
 
-    elif intent == "RESTOCK_REQUEST":
-        # Check low stock logic (mock logic or DB based)
-        inventory = db_manager.get_inventory()
-        low_stock_items = [i for i in inventory if i.get('status') == 'Low' or i.get('status') == 'Empty']
-        
-        if not low_stock_items:
-             response_text = "I checked your inventory, and everything looks well-stocked! Nothing needs ordering."
-        else:
-             # Trigger Automation
-             success = automation.order_items(low_stock_items)
-             items_str = ", ".join([i['name'] for i in low_stock_items])
-             if success:
-                 response_text = f"I've initiated an order for the following low-stock items: {items_str}. You should receive a confirmation soon."
-             else:
-                 response_text = f"I tried to order {items_str}, but encountered an issue with the automation service."
+    elif intent == "RESTOCK_REQUEST" or intent == "BUY_ITEM":
+        # Check if user specified items
+        prompt_extraction = f"""
+        Does the user want to buy specific items or just generally restock?
+        USER QUERY: "{user_text}"
+        If specific, return a JSON list of item names: ["milk", "eggs"].
+        If general/all low stock, return "ALL_LOW_STOCK".
+        """
+        try:
+            extraction = model.generate_content(prompt_extraction).text
+            # Clean JSON
+            import re
+            match = re.search(r'\[.*\]', extraction, re.DOTALL)
+            
+            items_to_buy = []
+            conversation_response = ""
+            
+            if match:
+                 items_to_buy = json.loads(match.group(0))
+                 conversation_response = f"Sure, I'll look for {', '.join(items_to_buy)} on Amazon."
+            else:
+                 # Fallback to DB Low Stock
+                 inventory = db_manager.get_inventory(user_id)
+                 items_to_buy = [i['name'] for i in inventory if i.get('status', '').lower() in ['low', 'empty']]
+                 if not items_to_buy:
+                     return "Your inventory looks healthy! Nothing to restock."
+                 conversation_response = f"I found these low-stock items: {', '.join(items_to_buy)}. Starting the order process..."
+            
+            # Trigger Automation
+            # We pass user_id into automation in case it needs it later (currently stateless but good for future)
+            # logs = automation.order_items(items_to_buy, user_id=user_id) 
+            logs = automation.order_items(items_to_buy)
+            
+            response_text = f"{conversation_response}\n\n**Automation Report:**\n{logs}"
+
+        except Exception as e:
+            print(f"Restock Logic Error: {e}")
+            response_text = "I ran into a problem trying to process your order request."
 
     elif intent == "ADD_ITEM":
         # This might be tricky via text without scanning, but let's try parsing
@@ -99,7 +104,7 @@ def get_chat_response(user_text: str) -> str:
             # Add defaults
             if 'status' not in item_data: item_data['status'] = 'In Stock'
             
-            doc_id = db_manager.add_item(item_data)
+            doc_id = db_manager.add_item(item_data, user_id)
             response_text = f"Okay, I've added {item_data.get('name')} to your inventory."
         except Exception as e:
             print(f"Extraction Error: {e}")
@@ -108,16 +113,20 @@ def get_chat_response(user_text: str) -> str:
     else: 
         # GENERAL / CONVERSATIONAL
         prompt = f"""
-        HISTORY: {_format_history(chat_history[-3:])}
+        HISTORY: {_format_history(user_history[-3:])}
         USER: "{user_text}"
         INSTRUCTIONS: Chat helpfully with the user. You are a Grocery Assistant.
         """
         response_text = _generate_ai_response(prompt)
 
     # 3. UPDATE HISTORY & RETURN
-    chat_history.append({"role": "user", "content": user_text})
-    chat_history.append({"role": "ai", "content": response_text})
+    user_history.append({"role": "user", "content": user_text})
+    user_history.append({"role": "ai", "content": response_text})
     
+    # Keep history bounded
+    if len(user_history) > 20:
+        chat_histories[user_id] = user_history[-20:]
+
     return response_text
 
 def _classify_intent(text: str) -> str:
@@ -127,6 +136,12 @@ def _classify_intent(text: str) -> str:
     prompt = f"""
     Classify the following user query into exactly ONE of these categories:
     [INVENTORY_QUERY, RECIPE_SUGGESTION, RESTOCK_REQUEST, ADD_ITEM, GENERAL_CHAT]
+
+    Definitions:
+    - ADD_ITEM: User wants to manually add/track an item in their database. Keywords: "Add milk", "I bought eggs", "Put apples in list".
+    - RESTOCK_REQUEST: User wants to BUY/ORDER something from Store. Keywords: "Buy milk", "Order eggs", "Purchase apples", "Restock pantry".
+    - INVENTORY_QUERY: Asking what is in stock.
+    - RECIPE_SUGGESTION: Asking what to cook.
     
     USER QUERY: "{text}"
     
@@ -154,9 +169,9 @@ def _generate_ai_response(prompt: str) -> str:
 def _format_history(history):
     return "\n".join([f"{msg['role'].upper()}: {msg['content']}" for msg in history])
 
-def get_history():
-    return chat_history
+def get_history(user_id: str):
+    return chat_histories.get(user_id, [])
 
-def clear_history():
-    global chat_history
-    chat_history = []
+def clear_history(user_id: str):
+    if user_id in chat_histories:
+        chat_histories[user_id] = []
