@@ -13,12 +13,14 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
+from llm_config import GEMINI_MODEL_NAME
+
 # Use Flash model which has higher rate limits than Pro
-model = genai.GenerativeModel('gemini-2.5-flash-lite')
+model = genai.GenerativeModel(GEMINI_MODEL_NAME)
 
-from .observability import monitor_gemini_transaction
+from ddtrace import tracer
 
-@monitor_gemini_transaction("vision.analyze_image")
+@tracer.wrap(service="grocery-ai-backend", resource="process_request")
 def analyze_image(image_bytes: bytes, user_id: str = "guest") -> dict:
     """
     Sends image bytes to Gemini and returns JSON with details and missing fields.

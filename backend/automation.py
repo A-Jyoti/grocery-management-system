@@ -22,7 +22,8 @@ if GEMINI_API_KEY:
 def _ask_gemini_for_query(failed_query: str) -> str:
     """Uses Gemini to fix a failed search query."""
     try:
-        model = genai.GenerativeModel('gemini-2.0-flash-exp')
+        from llm_config import GEMINI_MODEL_NAME
+        model = genai.GenerativeModel(GEMINI_MODEL_NAME)
         prompt = f"""
         I searched Amazon for "{failed_query}" but got no relevant results.
         Suggest a BETTER, MORE SPECIFIC search term to find this grocery item.

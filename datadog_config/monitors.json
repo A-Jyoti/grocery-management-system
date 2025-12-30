@@ -1,0 +1,53 @@
+[
+    {
+        "name": "[Grocery AI] PII Leak Detected",
+        "type": "metric alert",
+        "query": "sum(last_5m):sum:privacy.pii_redacted{*} > 0",
+        "message": "{{#is_alert}}\nPII was detected and redacted in the LLM Prompt.\nCheck logs for User ID: {{tags.user_id}}\n{{/is_alert}}",
+        "tags": [
+            "service:grocery-ai-backend",
+            "category:security",
+            "severity:medium"
+        ],
+        "options": {
+            "thresholds": {
+                "critical": 0
+            },
+            "notify_no_data": false,
+            "renotify_interval": 60
+        }
+    },
+    {
+        "name": "[Grocery AI] Security Prompt Injection Blocked",
+        "type": "metric alert",
+        "query": "sum(last_5m):sum:security.attacks_blocked{*} > 0",
+        "message": "{{#is_alert}}\nHigh Risk Prompt Injection Attempt Blocked.\nUser ID: {{tags.user_id}}\nInvestigate immediately.\n{{/is_alert}}",
+        "tags": [
+            "service:grocery-ai-backend",
+            "category:security",
+            "severity:critical"
+        ],
+        "options": {
+            "thresholds": {
+                "critical": 0
+            }
+        }
+    },
+    {
+        "name": "[Grocery AI] High Value Fraud Suspicion",
+        "type": "metric alert",
+        "query": "max(last_5m):max:cart.order_value{*} > 1000",
+        "message": "{{#is_alert}}\nAbnormally high order value detected ($ {{value}} ).\nPotential Fraud.\n{{/is_alert}}",
+        "tags": [
+            "service:grocery-ai-backend",
+            "category:business",
+            "severity:high"
+        ],
+        "options": {
+            "thresholds": {
+                "critical": 1000,
+                "warning": 500
+            }
+        }
+    }
+]

@@ -10,7 +10,15 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
-model = genai.GenerativeModel('gemini-2.5-flash')
+from llm_config import GEMINI_MODEL_NAME
+
+model = genai.GenerativeModel(GEMINI_MODEL_NAME)
+
+from ddtrace import tracer
+from datadog import statsd
+
+import time
+from observability import detect_and_report_signals, report_llm_usage
 
 @tracer.wrap(service="grocery-ai-backend", resource="chef.suggest_recipe")
 def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "guest") -> str:
@@ -19,6 +27,13 @@ def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "g
     """
     if not GEMINI_API_KEY:
         return "Please configure your Gemini API key to get real recipe suggestions. Here is a mock recipe: \n1. Boil water.\n2. Add items.\n3. Eat."
+
+    # --- Observability: Detect Signals ---
+    span = tracer.current_span()
+    safe_query, is_blocked = detect_and_report_signals(user_query, user_id, span)
+    
+    if is_blocked:
+        return "I cannot process this request due to security policies."
 
     try:
         inventory_text = ", ".join([f"{item.get('name')} ({item.get('quantity')})" for item in inventory_list])
@@ -32,7 +47,7 @@ def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "g
         Suggest some creative and delicious recipes according to user query I can make using SOME of these ingredients (you don't have to use all of them, just what fits best).
         You can assume I have basic pantry staples (oil, salt, pepper, spices and etc.).
         
-        USER QUERY: "{user_query}"
+        USER QUERY: "{safe_query}"
         
         Keep the response BRIEF and CONCISE. 
         Format:
@@ -50,10 +65,20 @@ def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "g
         6. Keep the tone warm, encouraging, and concise.
         """
 
+        start_time = time.time()
         response = model.generate_content(prompt)
-        return response.text
+        text_response = response.text
+        
+        # --- Observability: Report Usage ---
+        report_llm_usage(text_response, user_id, start_time, span)
+        
+        return text_response
     except Exception as e:
         print(f"Error in suggest_recipe: {e}")
+        # Datadog error tagging
+        if span:
+            span.set_error(e)
+            statsd.increment("gemini.api.errors", tags=["endpoint:suggest_recipe"])
         return "Sorry, I couldn't generate a recipe at this time."
 
 @tracer.wrap(service="grocery-ai-backend", resource="chef.ask_inventory")
@@ -89,10 +114,19 @@ def ask_about_inventory(inventory_list: list, user_query: str, user_id: str = "g
         6. Keep the tone warm, encouraging, and concise.
         """
 
+        start_time = time.time()
         response = model.generate_content(prompt)
-        return response.text
+        text_response = response.text
+        
+        # --- Observability: Report Usage ---
+        span = tracer.current_span()
+        report_llm_usage(text_response, user_id, start_time, span)
+
+        return text_response
     except Exception as e:
         print(f"Error in ask_about_inventory: {e}")
+        span = tracer.current_span()
+        if span:
+            span.set_error(e)
+            statsd.increment("gemini.api.errors", tags=["endpoint:ask_inventory"])
         return "Sorry, I had trouble checking your inventory."
-
-
