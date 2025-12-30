@@ -14,9 +14,13 @@ if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
 # Use Flash model which has higher rate limits than Pro
+# Use Flash model which has higher rate limits than Pro
 model = genai.GenerativeModel('gemini-2.0-flash-exp')
 
-def analyze_image(image_bytes: bytes) -> dict:
+from .observability import monitor_gemini_transaction
+
+@monitor_gemini_transaction("vision.analyze_image")
+def analyze_image(image_bytes: bytes, user_id: str = "guest") -> dict:
     """
     Sends image bytes to Gemini and returns JSON with details and missing fields.
     """
