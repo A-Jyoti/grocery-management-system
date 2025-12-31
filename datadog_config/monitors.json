@@ -3,7 +3,7 @@
         "name": "[Grocery AI] PII Leak Detected",
         "type": "metric alert",
         "query": "sum(last_5m):sum:privacy.pii_redacted{*} > 0",
-        "message": "{{#is_alert}}\nPII was detected and redacted in the LLM Prompt.\nCheck logs for User ID: {{tags.user_id}}\n{{/is_alert}}",
+        "message": "{{#is_alert}}\n# 🔒 Privacy Incident: PII Leak\n\n**Severity**: Medium\n**User ID**: {{tags.user_id}}\n\n## 📝 Context\nPattern matching detected a phone number or sensitive data in the LLM Prompt.\n\n## 🏃 Action Items\n1. [ ] Check Logs: Verify `[REDACTED_NUM]` appears.\n2. [ ] Investigate Source: Was this user input or system leakage?\n3. [ ] If unredacted, initiate **Data Scrubbing Procedure**.\n\n@case\n{{/is_alert}}",
         "tags": [
             "service:grocery-ai-backend",
             "category:security",
@@ -21,7 +21,7 @@
         "name": "[Grocery AI] Security Prompt Injection Blocked",
         "type": "metric alert",
         "query": "sum(last_5m):sum:security.attacks_blocked{*} > 0",
-        "message": "{{#is_alert}}\nHigh Risk Prompt Injection Attempt Blocked.\nUser ID: {{tags.user_id}}\nInvestigate immediately.\n{{/is_alert}}",
+        "message": "{{#is_alert}}\n# 🚨 Security Incident: Prompt Injection\n\n**Severity**: Critical\n**User ID**: {{tags.user_id}}\n\n## 📝 Context\nUser attempted to override system instructions (e.g., \"Ignore all previous instructions\").\n\n## 🏃 Action Items\n1. [ ] **Analyze Trace**: Check the full prompt content.\n2. [ ] **Block User**: If malicious, add User ID to blocklist.\n3. [ ] **Refine**: If False Positive, adjust `observability.py` logic.\n\n**Reference**: [See Runbook](https://github.com/your-repo/blob/main/RUNBOOK.md)\n\n@case\n{{/is_alert}}",
         "tags": [
             "service:grocery-ai-backend",
             "category:security",
@@ -37,7 +37,7 @@
         "name": "[Grocery AI] High Value Fraud Suspicion",
         "type": "metric alert",
         "query": "max(last_5m):max:cart.order_value{*} > 1000",
-        "message": "{{#is_alert}}\nAbnormally high order value detected ($ {{value}} ).\nPotential Fraud.\n{{/is_alert}}",
+        "message": "{{#is_alert}}\n# 💸 Fraud Alert: High Value Order\n\n**Severity**: High\n**Value**: ${{value}}\n**User ID**: {{tags.user_id}}\n\n## 📝 Context\nAn order exceeded the $1000 auto-approval threshold.\n\n## 🏃 Action Items\n1. [ ] **Verify Item**: Is it a valid high-ticket item?\n2. [ ] **Call Customer**: Confirm intent.\n3. [ ] **Approve/Reject**: Update finding in Case.\n\n@case\n{{/is_alert}}",
         "tags": [
             "service:grocery-ai-backend",
             "category:business",

@@ -1,0 +1,46 @@
+[
+    {
+        "type": "metric",
+        "name": "[Grocery AI] Gemini API Latency SLO",
+        "description": "Ensure Gemini API responses are generated within reasonable time (2s).",
+        "tags": [
+            "service:grocery-ai-backend",
+            "team:ai-eng"
+        ],
+        "thresholds": [
+            {
+                "target": 95,
+                "target_display": "95.0",
+                "timeframe": "7d",
+                "warning": 98,
+                "warning_display": "98.0"
+            }
+        ],
+        "query": {
+            "numerator": "sum:gemini.api.latency{*} < 2000",
+            "denominator": "count:gemini.api.latency{*}"
+        }
+    },
+    {
+        "type": "metric",
+        "name": "[Grocery AI] Backend Availability SLO",
+        "description": "Ensure the Backend API is not returning 5xx errors.",
+        "tags": [
+            "service:grocery-ai-backend",
+            "team:backend"
+        ],
+        "thresholds": [
+            {
+                "target": 99,
+                "target_display": "99.0",
+                "timeframe": "7d",
+                "warning": 99.5,
+                "warning_display": "99.5"
+            }
+        ],
+        "query": {
+            "numerator": "sum:trace.fastapi.request.hits{service:grocery-ai-backend}.as_count() - sum:trace.fastapi.request.errors{service:grocery-ai-backend}.as_count()",
+            "denominator": "sum:trace.fastapi.request.hits{service:grocery-ai-backend}.as_count()"
+        }
+    }
+]

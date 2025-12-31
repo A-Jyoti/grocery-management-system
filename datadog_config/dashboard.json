@@ -69,6 +69,32 @@
                     }
                 ]
             }
+        },
+        {
+            "definition": {
+                "title": "Service Level Objectives (SLOs)",
+                "type": "slo_list",
+                "requests": [
+                    {
+                        "query": {
+                            "limit": 10,
+                            "query_string": "service:grocery-ai-backend"
+                        },
+                        "request_type": "slo_list"
+                    }
+                ]
+            }
+        },
+        {
+            "definition": {
+                "title": "Detection Rules Status (Actionable Items)",
+                "type": "manage_status",
+                "summary_type": "monitors",
+                "query": "service:grocery-ai-backend",
+                "sort": "status,asc",
+                "count": 10,
+                "start": 0
+            }
         }
     ],
     "layout_type": "ordered"
