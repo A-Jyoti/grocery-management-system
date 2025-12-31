@@ -1,0 +1,101 @@
+{
+    "title": "Grocery AI - Observability & Security",
+    "description": "End-to-End view of Grocery AI Application Health, LLM Usage, and Security Signals.",
+    "widgets": [
+        {
+            "definition": {
+                "title": "LLM Token Usage (Global)",
+                "type": "timeseries",
+                "requests": [
+                    {
+                        "q": "sum:llm.usage.tokens{*}"
+                    }
+                ]
+            }
+        },
+        {
+            "definition": {
+                "title": "Gemini API Latency (ms)",
+                "type": "timeseries",
+                "requests": [
+                    {
+                        "q": "avg:gemini.api.latency{*}"
+                    }
+                ]
+            }
+        },
+        {
+            "definition": {
+                "title": "Security Threats Blocked",
+                "type": "query_value",
+                "requests": [
+                    {
+                        "q": "sum:security.attacks_blocked{*}"
+                    }
+                ],
+                "custom_unit": "attacks"
+            }
+        },
+        {
+            "definition": {
+                "title": "PII Redactions",
+                "type": "query_value",
+                "requests": [
+                    {
+                        "q": "sum:privacy.pii_redacted{*}"
+                    }
+                ],
+                "custom_unit": "pii_leaks"
+            }
+        },
+        {
+            "definition": {
+                "title": "High Value Orders (Fraud Monitor)",
+                "type": "toplist",
+                "requests": [
+                    {
+                        "q": "top(max:cart.order_value{*}, 10, 'max', 'desc')"
+                    }
+                ]
+            }
+        },
+        {
+            "definition": {
+                "title": "Application Errors",
+                "type": "timeseries",
+                "requests": [
+                    {
+                        "q": "sum:gemini.api.errors{*} + sum:client.errors{*}"
+                    }
+                ]
+            }
+        },
+        {
+            "definition": {
+                "title": "Service Level Objectives (SLOs)",
+                "type": "slo_list",
+                "requests": [
+                    {
+                        "query": {
+                            "limit": 10,
+                            "query_string": "service:grocery-ai-backend"
+                        },
+                        "request_type": "slo_list"
+                    }
+                ]
+            }
+        },
+        {
+            "definition": {
+                "title": "Detection Rules Status (Actionable Items)",
+                "type": "manage_status",
+                "summary_type": "monitors",
+                "query": "service:grocery-ai-backend",
+                "sort": "status,asc",
+                "count": 10,
+                "start": 0
+            }
+        }
+    ],
+    "layout_type": "ordered"
+}

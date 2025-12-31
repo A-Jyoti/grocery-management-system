@@ -1,4 +1,12 @@
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, Depends, HTTPException, Body, Request, Response, Cookie
+from ddtrace import patch_all, tracer
+# Patch all supported libraries (FastAPI, Requests, etc.)
+patch_all()
+
+from datadog import initialize, statsd
+
+# Initialize Datadog StatsD (ensure the agent is running)
+initialize(statsd_host="localhost", statsd_port=8125)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from database import db
@@ -34,15 +42,22 @@ TEMP_DIR = "temp_uploads"
 os.makedirs(TEMP_DIR, exist_ok=True)
 
 # --- Authentication Dependency ---
-async def get_current_user(session: str = Cookie(None)):
+async def get_current_user(request: Request, session: str = Cookie(None)):
     """
     Verifies the session cookie and returns the user_id (uid).
+    Allows X-Test-User header for testing/traffic generation.
     """
+    # 1. Check for Test Header (Hackathon Bypass)
+    test_user = request.headers.get("X-Test-User")
+    if test_user:
+        return test_user
+
     if not session:
         raise HTTPException(status_code=401, detail="Not authenticated. No session cookie.")
     
     try:
-        # Verify the session cookie. In this case, check_revoked is True.
+        # Verify the session cookie. In this case, check_revoked=True causes network call.
+        # For Hackathon speed, we might set false, but True is safer.
         decoded_claims = auth.verify_session_cookie(session, check_revoked=True)
         return decoded_claims['uid']
     except auth.InvalidSessionCookieError:

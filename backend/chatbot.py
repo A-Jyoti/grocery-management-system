@@ -12,14 +12,22 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
+from llm_config import GEMINI_MODEL_NAME
+
 # Use Flash model
-model = genai.GenerativeModel('gemini-2.5-flash')
+model = genai.GenerativeModel(GEMINI_MODEL_NAME)
+
+from ddtrace import tracer
+from datadog import statsd
+import time
+from observability import detect_and_report_signals, report_llm_usage
 
 # Simple in-memory history
 # In-memory history keyed by user_id
 # Format: { "user_id": [ {"role": "user", "content": "..."}, ... ] }
 chat_histories = {}
 
+@tracer.wrap(service="grocery-ai-backend", resource="chatbot.get_response")
 def get_chat_response(user_text: str, user_id: str) -> str:
     """
     Main entry point for the AI Agent.
@@ -29,6 +37,16 @@ def get_chat_response(user_text: str, user_id: str) -> str:
     if not GEMINI_API_KEY:
         return "I can't chat right now (Missing API Key)."
     
+    # --- Observability: Detect PII/Security/Fraud ---
+    span = tracer.current_span()
+    # Check inputs
+    safe_text, is_blocked = detect_and_report_signals(user_text, user_id, span)
+    if is_blocked:
+        return "Request blocked by security policy."
+    
+    # Use SAFE text for logic
+    user_text = safe_text
+
     # Ensure history exists for user
     if user_id not in chat_histories:
         chat_histories[user_id] = []
@@ -38,6 +56,7 @@ def get_chat_response(user_text: str, user_id: str) -> str:
     # 1. CLASSIFY INTENT
     intent = _classify_intent(user_text)
     print(f"[AGENT] Detected Intent: {intent} for User: {user_id}")
+    if span: span.set_tag("user.intent", intent)
 
     response_text = ""
 
@@ -59,7 +78,10 @@ def get_chat_response(user_text: str, user_id: str) -> str:
         If general/all low stock, return "ALL_LOW_STOCK".
         """
         try:
+            start_t = time.time()
             extraction = model.generate_content(prompt_extraction).text
+            report_llm_usage(extraction, user_id, start_t, span) # Metric for extraction call
+
             # Clean JSON
             import re
             match = re.search(r'\[.*\]', extraction, re.DOTALL)
@@ -87,6 +109,7 @@ def get_chat_response(user_text: str, user_id: str) -> str:
 
         except Exception as e:
             print(f"Restock Logic Error: {e}")
+            statsd.increment("automation.error", tags=["type:restock"])
             response_text = "I ran into a problem trying to process your order request."
 
     elif intent == "ADD_ITEM":
@@ -96,7 +119,10 @@ def get_chat_response(user_text: str, user_id: str) -> str:
         Return JSON format: {{"name": "...", "quantity": "...", "brand": "..."}}
         """
         try:
+            start_t = time.time()
             extraction = model.generate_content(prompt)
+            report_llm_usage(extraction.text, user_id, start_t, span)
+
             # Naive JSON parsing (Gemini can output markdown blocks)
             clean_json = extraction.text.replace('```json', '').replace('```', '').strip()
             item_data = json.loads(clean_json)
@@ -129,6 +155,7 @@ def get_chat_response(user_text: str, user_id: str) -> str:
 
     return response_text
 
+@tracer.wrap(resource="chatbot.classify_intent")
 def _classify_intent(text: str) -> str:
     """
     Uses Gemini to classify text into one of the allowed intents.
@@ -148,23 +175,33 @@ def _classify_intent(text: str) -> str:
     RESPONSE FORMAT: Just the category name. No markdown, no explanations.
     """
     try:
+        start_t = time.time()
         response = model.generate_content(prompt)
         intent = response.text.strip().upper()
+        
+        report_llm_usage(intent, "system", start_t, tracer.current_span())
+
         # Clean up in case of extra text
         valid_intents = ["INVENTORY_QUERY", "RECIPE_SUGGESTION", "RESTOCK_REQUEST", "ADD_ITEM", "GENERAL_CHAT"]
         for v in valid_intents:
             if v in intent:
                 return v
         return "GENERAL_CHAT"
-    except:
+    except Exception as e:
+        print(f"[CHATBOT ERROR] Intent classification failed: {e}")
         return "GENERAL_CHAT"
 
+@tracer.wrap(resource="chatbot.generate_ai_response")
 def _generate_ai_response(prompt: str) -> str:
     try:
+        start_t = time.time()
         response = model.generate_content(prompt)
-        return response.text.strip()
+        text = response.text.strip()
+        report_llm_usage(text, "system", start_t, tracer.current_span())
+        return text
     except Exception as e:
-        return "Thinking process interrupted. Please try again."
+        print(f"[CHATBOT ERROR] Generate AI response failed: {e}")
+        return f"Thinking process interrupted. Error: {e}"
 
 def _format_history(history):
     return "\n".join([f"{msg['role'].upper()}: {msg['content']}" for msg in history])
