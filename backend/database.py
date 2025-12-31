@@ -1,7 +1,13 @@
 import firebase_admin
 from firebase_admin import credentials, firestore
 import os
+import json
 from datetime import datetime, timedelta
+
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 class FirestoreDB:
     def __init__(self):
@@ -9,12 +15,27 @@ class FirestoreDB:
         cred_path = os.path.join(os.path.dirname(__file__), "serviceAccountKey.json")
         
         if not firebase_admin._apps:
-            if os.path.exists(cred_path):
+            # Check for environment variable first (for Vercel/Production)
+            firebase_creds = os.environ.get("FIREBASE_CREDENTIALS")
+            
+            if firebase_creds:
+                try:
+                    cred_dict = json.loads(firebase_creds)
+                    cred = credentials.Certificate(cred_dict)
+                    firebase_admin.initialize_app(cred)
+                    print("Firebase initialized with credentials from FIREBASE_CREDENTIALS env var")
+                except json.JSONDecodeError as e:
+                    print(f"Error parsing FIREBASE_CREDENTIALS: {e}")
+                except Exception as e:
+                    print(f"Error initializing Firebase from env var: {e}")
+            
+            # Fallback to local file
+            elif os.path.exists(cred_path):
                 cred = credentials.Certificate(cred_path)
                 firebase_admin.initialize_app(cred)
                 print(f"Firebase initialized with credentials from {cred_path}")
             else:
-                print(f"Warning: serviceAccountKey.json not found at {cred_path}. Database operations will fail.")
+                print(f"Warning: serviceAccountKey.json not found at {cred_path} and FIREBASE_CREDENTIALS not set. Database operations will fail.")
         
         self.db = firestore.client() if firebase_admin._apps else None
 
