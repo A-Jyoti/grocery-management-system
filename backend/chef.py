@@ -11,7 +11,7 @@ if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
 model = genai.GenerativeModel('gemini-2.5-flash')
-
+from ddtrace import tracer
 @tracer.wrap(service="grocery-ai-backend", resource="chef.suggest_recipe")
 def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "guest") -> str:
     """
