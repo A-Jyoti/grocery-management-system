@@ -227,9 +227,17 @@ def process_dynamic_transaction(user_name, user_type):
         print(f"   🤖 [GEMINI]: {ai_reply[:60]}...")
         
     except Exception as e:
-        print(f"   ⚠️ [API ERROR] {e}")
-        send_count("gemini.api.errors", tags=[f"error:{str(e)[:20]}"])
-        span.set_error(e)
+        error_msg = str(e)
+        if "429" in error_msg or "quota" in error_msg.lower():
+            print(f"   🛑 [RATE LIMIT] Exceeded Gemini Quota. Sleeping for 60s...")
+            time.sleep(60)
+            statsd.increment("gemini.api.errors", tags=["error:rate_limit"])
+        else:
+            print(f"   ⚠️ [API ERROR] {e}")
+            send_count("gemini.api.errors", tags=[f"error:generic"])
+        
+        if span:
+             span.set_error(e)
 
 # ==========================================
 # 🚀 MAIN LOOP

@@ -10,21 +10,15 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 
-<<<<<<< HEAD
-model = genai.GenerativeModel('gemini-2.5-flash')
-from ddtrace import tracer
-=======
 from llm_config import GEMINI_MODEL_NAME
-
-model = genai.GenerativeModel(GEMINI_MODEL_NAME)
-
 from ddtrace import tracer
 from datadog import statsd
+
+model = genai.GenerativeModel(GEMINI_MODEL_NAME)
 
 import time
 from observability import detect_and_report_signals, report_llm_usage
 
->>>>>>> 36358bd51390389a1f3da50db38055f071080a27
 @tracer.wrap(service="grocery-ai-backend", resource="chef.suggest_recipe")
 def suggest_recipe(inventory_list: list, user_query: str = "", user_id: str = "guest") -> str:
     """
